@@ -2,7 +2,7 @@
 *.d
 
 # Compiled Object files
-*.slo
+*.sloz
 *.lo
 *.o
 *.obj
@@ -37,5 +37,39 @@
 *.out
 *.app
 
-# debug information files
+# Debug information files
 *.dwo
+
+# CMake build directories
+build/
+cmake-build-*/
+out/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+_deps/
+install_manifest.txt
+
+# Visual Studio generated files
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+x64/
+.vs/
+
+# Output directories
+bin/
+
+# Rendered output images
+*.png
+*.bmp
+*.tga
+*.exr
+*.hdr
+
+# CLion / JetBrains
+.idea/
