@@ -1,5 +1,5 @@
 #pragma once
-#include "stdafx.h"
+#include "D3D12AppBase.h"
 
 // ---------------------------------------------------------------------------
 // D3D12HelloTriangle
@@ -10,7 +10,7 @@
 //   - PNG screenshot capture via --output flag
 //   - Console reporting of selected GPU name and VRAM
 // ---------------------------------------------------------------------------
-class D3D12HelloTriangle
+class D3D12HelloTriangle : public D3D12HeadlessBase
 {
 public:
     D3D12HelloTriangle(UINT         width,
@@ -18,62 +18,57 @@ public:
                        int          adapterIndex,
                        std::wstring outputPath);
 
+    // Windowed entry points (used by Main.cpp message loop).
+    // OnInit stores the HWND and calls the base infrastructure + pipeline setup.
     void OnInit(HWND hWnd);
     void OnRender();
     void OnDestroy();
 
-    // Returns true after the screenshot has been saved (signals main loop to quit)
+    // Returns true after the screenshot has been saved (signals main loop to quit).
     bool IsCaptureDone() const { return m_captureDone; }
 
 private:
     static constexpr UINT FrameCount = 2;
 
-    // --- Display ---
-    UINT  m_width;
-    UINT  m_height;
-    float m_aspectRatio;
-
+    // ── Display ───────────────────────────────────────────────────────────────
+    float          m_aspectRatio;
     D3D12_VIEWPORT m_viewport;
     D3D12_RECT     m_scissorRect;
 
-    // --- Config ---
-    int          m_adapterIndex;
-    std::wstring m_outputPath;        // empty = interactive, no save
-    bool         m_captureRequested;  // true when --output was given
-    bool         m_captureDone = false;
+    // ── Window ────────────────────────────────────────────────────────────────
+    HWND m_hWnd = nullptr;
 
-    // --- Core D3D12 objects ---
-    ComPtr<IDXGISwapChain3>            m_swapChain;
-    ComPtr<ID3D12Device>               m_device;
-    ComPtr<ID3D12Resource>             m_renderTargets[FrameCount];
-    ComPtr<ID3D12CommandAllocator>     m_commandAllocator;
-    ComPtr<ID3D12CommandQueue>         m_commandQueue;
-    ComPtr<ID3D12RootSignature>        m_rootSignature;
-    ComPtr<ID3D12DescriptorHeap>       m_rtvHeap;
-    ComPtr<ID3D12PipelineState>        m_pipelineState;
-    ComPtr<ID3D12GraphicsCommandList>  m_commandList;
-    UINT m_rtvDescriptorSize = 0;
+    // ── Config ────────────────────────────────────────────────────────────────
+    bool m_captureRequested;   // true when --output was given
+    bool m_captureDone = false;
 
-    // --- Scene resources ---
+    // ── Swap chain ────────────────────────────────────────────────────────────
+    ComPtr<IDXGISwapChain3>      m_swapChain;
+    ComPtr<ID3D12Resource>       m_renderTargets[FrameCount];
+    ComPtr<ID3D12DescriptorHeap> m_rtvHeap;
+    UINT                         m_rtvDescriptorSize = 0;
+    UINT                         m_frameIndex        = 0;
+
+    // ── Pipeline ──────────────────────────────────────────────────────────────
+    ComPtr<ID3D12RootSignature>      m_rootSignature;
+    ComPtr<ID3D12PipelineState>      m_pipelineState;
+
+    // ── Scene resources ───────────────────────────────────────────────────────
     ComPtr<ID3D12Resource>   m_vertexBuffer;
     D3D12_VERTEX_BUFFER_VIEW m_vertexBufferView = {};
 
-    // --- Readback buffer (for screenshot) ---
-    ComPtr<ID3D12Resource> m_readbackBuffer;
-    UINT m_readbackRowPitch = 0;   // row pitch aligned to 256 bytes
+    // ── Pure virtual implementations ──────────────────────────────────────────
+    // CreatePipelines:      swap chain, RTVs, root signature, shaders, PSO.
+    // CreateSceneResources: readback buffer + vertex buffer.
+    // Dispatch:             populate command list, execute, present.
+    // SaveOutput:           map readback buffer and write PNG.
+    void CreatePipelines()      override;
+    void CreateSceneResources() override;
+    void Dispatch()             override;
+    void SaveOutput()           override;
 
-    // --- Synchronisation ---
-    UINT              m_frameIndex  = 0;
-    HANDLE            m_fenceEvent  = nullptr;
-    ComPtr<ID3D12Fence> m_fence;
-    UINT64            m_fenceValue  = 0;
+    // Extends base WaitForGPU() to also update m_frameIndex from the swap chain.
+    void WaitForGPU() override;
 
-    // --- Internals ---
-    void LoadPipeline(HWND hWnd);
-    void LoadAssets();
-    void PopulateCommandList(bool captureThisFrame);
-    void WaitForGPU();
-    void SaveCapture();
-
-    static std::string WToUtf8(const std::wstring& w);
+    void PopulateCommandList(bool doCapture);
 };

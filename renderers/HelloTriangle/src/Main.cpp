@@ -1,4 +1,3 @@
-#include "stdafx.h"
 #include "D3D12HelloTriangle.h"
 
 #include <shellapi.h>  // CommandLineToArgvW

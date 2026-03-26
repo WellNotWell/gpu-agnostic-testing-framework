@@ -27,10 +27,12 @@ add_executable(GrazingSpec
     src/Main.cpp
     src/D3D12GrazingSpec.cpp
     src/stb_impl.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
 target_include_directories(GrazingSpec PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
 )
 
 target_link_libraries(GrazingSpec PRIVATE

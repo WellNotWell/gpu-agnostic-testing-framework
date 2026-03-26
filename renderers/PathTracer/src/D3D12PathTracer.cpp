@@ -341,80 +341,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
 D3D12PathTracer::D3D12PathTracer(UINT width, UINT height,
                                  int adapterIndex, std::wstring outputPath)
-    : m_width(width), m_height(height)
-    , m_adapterIndex(adapterIndex)
-    , m_outputPath(std::move(outputPath))
+    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
 {}
 
 // ---------------------------------------------------------------------------
-void D3D12PathTracer::Run()
-{
-    CreateDevice();
-    CreateComputePipeline();
-    CreateResources();
-    Dispatch();
-    WaitForGPU();
-    SavePNG();
-}
-
-// ---------------------------------------------------------------------------
-void D3D12PathTracer::CreateDevice()
-{
-    ComPtr<IDXGIFactory4> factory;
-    ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
-
-    ComPtr<IDXGIAdapter1> selected;
-    {
-        ComPtr<IDXGIAdapter1> adapter;
-        int gpuIdx = 0;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
-        {
-            DXGI_ADAPTER_DESC1 desc;
-            adapter->GetDesc1(&desc);
-            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
-            if (gpuIdx == m_adapterIndex)
-            {
-                selected = adapter;
-                wprintf(L"[PathTracer] GPU %d selected: %s  (VRAM: %zu MB)\n",
-                    gpuIdx, desc.Description,
-                    desc.DedicatedVideoMemory / (1024 * 1024));
-            }
-            ++gpuIdx;
-        }
-        if (!selected)
-            throw std::runtime_error(
-                "Adapter index out of range. Run with --list-adapters.");
-    }
-
-    ThrowIfFailed(
-        D3D12CreateDevice(selected.Get(), D3D_FEATURE_LEVEL_11_0,
-                          IID_PPV_ARGS(&m_device)),
-        "D3D12CreateDevice");
-
-    D3D12_COMMAND_QUEUE_DESC qd = {};
-    ThrowIfFailed(
-        m_device->CreateCommandQueue(&qd, IID_PPV_ARGS(&m_commandQueue)),
-        "CreateCommandQueue");
-
-    ThrowIfFailed(
-        m_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                         IID_PPV_ARGS(&m_commandAllocator)),
-        "CreateCommandAllocator");
-    ThrowIfFailed(
-        m_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                    m_commandAllocator.Get(), nullptr,
-                                    IID_PPV_ARGS(&m_commandList)),
-        "CreateCommandList");
-
-    ThrowIfFailed(
-        m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence)),
-        "CreateFence");
-    m_fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-    if (!m_fenceEvent) throw std::runtime_error("CreateEvent failed");
-}
-
-// ---------------------------------------------------------------------------
-void D3D12PathTracer::CreateComputePipeline()
+void D3D12PathTracer::CreatePipelines()
 {
     // ── Root signature: root constants (b0) + descriptor table (UAV u0) ──
     {
@@ -477,7 +408,7 @@ void D3D12PathTracer::CreateComputePipeline()
 }
 
 // ---------------------------------------------------------------------------
-void D3D12PathTracer::CreateResources()
+void D3D12PathTracer::CreateSceneResources()
 {
     // ── UAV descriptor heap (1 slot) ──
     {
@@ -541,6 +472,10 @@ void D3D12PathTracer::CreateResources()
 // ---------------------------------------------------------------------------
 void D3D12PathTracer::Dispatch()
 {
+    ThrowIfFailed(m_commandAllocator->Reset(), "CommandAllocator::Reset");
+    ThrowIfFailed(m_commandList->Reset(m_commandAllocator.Get(), nullptr),
+                  "CommandList::Reset");
+
     m_commandList->SetComputeRootSignature(m_rootSignature.Get());
     m_commandList->SetDescriptorHeaps(1, m_descHeap.GetAddressOf());
     m_commandList->SetComputeRootDescriptorTable(
@@ -583,20 +518,7 @@ void D3D12PathTracer::Dispatch()
 }
 
 // ---------------------------------------------------------------------------
-void D3D12PathTracer::WaitForGPU()
-{
-    ++m_fenceValue;
-    ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValue), "Signal");
-    if (m_fence->GetCompletedValue() < m_fenceValue)
-    {
-        ThrowIfFailed(m_fence->SetEventOnCompletion(m_fenceValue, m_fenceEvent),
-                      "SetEventOnCompletion");
-        WaitForSingleObject(m_fenceEvent, INFINITE);
-    }
-}
-
-// ---------------------------------------------------------------------------
-void D3D12PathTracer::SavePNG()
+void D3D12PathTracer::SaveOutput()
 {
     if (m_outputPath.empty()) return;
 
@@ -618,21 +540,11 @@ void D3D12PathTracer::SavePNG()
     D3D12_RANGE zeroRange = {};
     m_readbackBuffer->Unmap(0, &zeroRange);
 
-    std::string path = WToUtf8(m_outputPath);
+    std::string path = WToString(m_outputPath);
     if (!stbi_write_png(path.c_str(), (int)W, (int)H, 4,
                         pixels.data(), (int)(W * 4)))
         throw std::runtime_error("stbi_write_png failed: " + path);
 
     wprintf(L"[PathTracer] Saved: %s  (%u x %u)\n",
             m_outputPath.c_str(), W, H);
-}
-
-// ---------------------------------------------------------------------------
-std::string D3D12PathTracer::WToUtf8(const std::wstring& w)
-{
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string s(sz - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), sz, nullptr, nullptr);
-    return s;
 }

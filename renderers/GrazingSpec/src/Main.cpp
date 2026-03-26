@@ -1,4 +1,3 @@
-#include "stdafx.h"
 #include "D3D12GrazingSpec.h"
 #include <shellapi.h>
 

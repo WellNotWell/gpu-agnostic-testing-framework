@@ -29,10 +29,12 @@ add_executable(HelloTriangle WIN32
     src/Main.cpp
     src/D3D12HelloTriangle.cpp
     src/stb_impl.cpp          # stb_image_write implementation isolated here
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
 target_include_directories(HelloTriangle PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
 )
 
 target_link_libraries(HelloTriangle PRIVATE

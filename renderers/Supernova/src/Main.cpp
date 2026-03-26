@@ -1,4 +1,3 @@
-#include "stdafx.h"
 #include "D3D12Supernova.h"
 #include <shellapi.h>
 

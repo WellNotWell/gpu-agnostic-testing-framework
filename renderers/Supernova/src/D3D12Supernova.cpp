@@ -266,89 +266,13 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 //  D3D12Supernova
 // ---------------------------------------------------------------------------
 
-static std::string WStringToUtf8(const std::wstring& w)
-{
-    if (w.empty()) return {};
-    int sz = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(),
-                                  nullptr, 0, nullptr, nullptr);
-    std::string s(sz, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(),
-                         s.data(), sz, nullptr, nullptr);
-    return s;
-}
-
 D3D12Supernova::D3D12Supernova(UINT width, UINT height,
                                 int adapterIndex,
                                 std::wstring outputPath)
-    : m_width(width), m_height(height),
-      m_adapterIndex(adapterIndex),
-      m_outputPath(std::move(outputPath))
+    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
 {}
 
-std::string D3D12Supernova::WToUtf8(const std::wstring& w)
-{
-    return WStringToUtf8(w);
-}
-
-void D3D12Supernova::Run()
-{
-    CreateDevice();
-    CreateComputePipeline();
-    CreateResources();
-    Dispatch();
-    WaitForGPU();
-    SaveEXR();
-}
-
-void D3D12Supernova::CreateDevice()
-{
-    ComPtr<IDXGIFactory4> factory;
-    ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
-
-    ComPtr<IDXGIAdapter1> adapter;
-    int hwIdx = 0;
-    for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
-    {
-        DXGI_ADAPTER_DESC1 desc;
-        adapter->GetDesc1(&desc);
-        if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
-        if (hwIdx == m_adapterIndex)
-        {
-            wprintf(L"[Supernova] GPU %d selected: %s  (VRAM: %zu MB)\n",
-                hwIdx, desc.Description,
-                desc.DedicatedVideoMemory / (1024 * 1024));
-            break;
-        }
-        ++hwIdx;
-        adapter.Reset();
-    }
-    if (!adapter) ThrowIfFailed(E_FAIL, "Adapter index out of range");
-
-    ThrowIfFailed(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0,
-                                     IID_PPV_ARGS(&m_device)),
-                  "D3D12CreateDevice");
-
-    D3D12_COMMAND_QUEUE_DESC qd = {};
-    qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-    ThrowIfFailed(m_device->CreateCommandQueue(&qd, IID_PPV_ARGS(&m_commandQueue)),
-                  "CreateCommandQueue");
-    ThrowIfFailed(m_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                                    IID_PPV_ARGS(&m_commandAllocator)),
-                  "CreateCommandAllocator");
-    ThrowIfFailed(m_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                               m_commandAllocator.Get(), nullptr,
-                                               IID_PPV_ARGS(&m_commandList)),
-                  "CreateCommandList");
-    ThrowIfFailed(m_commandList->Close(), "Close command list");
-
-    ThrowIfFailed(m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE,
-                                         IID_PPV_ARGS(&m_fence)),
-                  "CreateFence");
-    m_fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-    if (!m_fenceEvent) ThrowIfFailed(E_FAIL, "CreateEvent failed");
-}
-
-void D3D12Supernova::CreateComputePipeline()
+void D3D12Supernova::CreatePipelines()
 {
     ComPtr<ID3DBlob> csBlob, errBlob;
     HRESULT hr = D3DCompile(kSupernovaHLSL, strlen(kSupernovaHLSL),
@@ -402,7 +326,7 @@ void D3D12Supernova::CreateComputePipeline()
                   "CreateComputePipelineState");
 }
 
-void D3D12Supernova::CreateResources()
+void D3D12Supernova::CreateSceneResources()
 {
     // R32G32B32A32_FLOAT: 16 bytes/pixel, values unbounded
     D3D12_RESOURCE_DESC texDesc = {};
@@ -510,19 +434,7 @@ void D3D12Supernova::Dispatch()
     m_commandQueue->ExecuteCommandLists(1, lists);
 }
 
-void D3D12Supernova::WaitForGPU()
-{
-    ++m_fenceValue;
-    ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValue), "Signal");
-    if (m_fence->GetCompletedValue() < m_fenceValue)
-    {
-        ThrowIfFailed(m_fence->SetEventOnCompletion(m_fenceValue, m_fenceEvent),
-                      "SetEventOnCompletion");
-        WaitForSingleObject(m_fenceEvent, INFINITE);
-    }
-}
-
-void D3D12Supernova::SaveEXR()
+void D3D12Supernova::SaveOutput()
 {
     UINT8* mapped = nullptr;
     D3D12_RANGE readRange = { 0, m_readbackRowPitch * m_height };

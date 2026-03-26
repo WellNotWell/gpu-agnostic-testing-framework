@@ -34,10 +34,12 @@ add_executable(Supernova
     src/D3D12Supernova.cpp
     src/stb_impl.cpp
     src/tinyexr_impl.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
 target_include_directories(Supernova PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
 )
 
 target_link_libraries(Supernova PRIVATE

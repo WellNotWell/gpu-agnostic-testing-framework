@@ -29,10 +29,12 @@ add_executable(PathTracer
     src/Main.cpp
     src/D3D12PathTracer.cpp
     src/stb_impl.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
 target_include_directories(PathTracer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
 )
 
 target_link_libraries(PathTracer PRIVATE

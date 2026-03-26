@@ -1,5 +1,55 @@
 #include "D3D12HelloTriangle.h"
 
+// ---------------------------------------------------------------------------
+// Windowed-renderer helpers (only needed by this translation unit)
+// ---------------------------------------------------------------------------
+namespace {
+
+inline D3D12_CPU_DESCRIPTOR_HANDLE DescHandle(
+    D3D12_CPU_DESCRIPTOR_HANDLE base, int index, UINT stride)
+{
+    D3D12_CPU_DESCRIPTOR_HANDLE h = base;
+    h.ptr += static_cast<SIZE_T>(index) * stride;
+    return h;
+}
+
+inline D3D12_RASTERIZER_DESC DefaultRasterizerDesc()
+{
+    D3D12_RASTERIZER_DESC d = {};
+    d.FillMode              = D3D12_FILL_MODE_SOLID;
+    d.CullMode              = D3D12_CULL_MODE_BACK;
+    d.FrontCounterClockwise = FALSE;
+    d.DepthBias             = D3D12_DEFAULT_DEPTH_BIAS;
+    d.DepthBiasClamp        = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+    d.SlopeScaledDepthBias  = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
+    d.DepthClipEnable       = TRUE;
+    d.MultisampleEnable     = FALSE;
+    d.AntialiasedLineEnable = FALSE;
+    d.ForcedSampleCount     = 0;
+    d.ConservativeRaster    = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+    return d;
+}
+
+inline D3D12_BLEND_DESC DefaultBlendDesc()
+{
+    D3D12_BLEND_DESC d = {};
+    d.AlphaToCoverageEnable  = FALSE;
+    d.IndependentBlendEnable = FALSE;
+    d.RenderTarget[0].BlendEnable            = FALSE;
+    d.RenderTarget[0].LogicOpEnable          = FALSE;
+    d.RenderTarget[0].SrcBlend              = D3D12_BLEND_ONE;
+    d.RenderTarget[0].DestBlend             = D3D12_BLEND_ZERO;
+    d.RenderTarget[0].BlendOp               = D3D12_BLEND_OP_ADD;
+    d.RenderTarget[0].SrcBlendAlpha         = D3D12_BLEND_ONE;
+    d.RenderTarget[0].DestBlendAlpha        = D3D12_BLEND_ZERO;
+    d.RenderTarget[0].BlendOpAlpha          = D3D12_BLEND_OP_ADD;
+    d.RenderTarget[0].LogicOp               = D3D12_LOGIC_OP_NOOP;
+    d.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    return d;
+}
+
+} // namespace
+
 // stbi_write_png is implemented in stb_impl.cpp.
 // Forward-declare here to avoid pulling stb headers into the D3D12 translation unit.
 extern "C" int stbi_write_png(char const* filename, int x, int y, int comp,
@@ -44,11 +94,8 @@ D3D12HelloTriangle::D3D12HelloTriangle(UINT         width,
                                        UINT         height,
                                        int          adapterIndex,
                                        std::wstring outputPath)
-    : m_width(width)
-    , m_height(height)
+    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
     , m_aspectRatio(static_cast<float>(width) / static_cast<float>(height))
-    , m_adapterIndex(adapterIndex)
-    , m_outputPath(std::move(outputPath))
     , m_captureRequested(!m_outputPath.empty())
 {
     m_viewport    = { 0.f, 0.f, (float)m_width, (float)m_height, 0.f, 1.f };
@@ -56,59 +103,46 @@ D3D12HelloTriangle::D3D12HelloTriangle(UINT         width,
 }
 
 // ---------------------------------------------------------------------------
-// LoadPipeline — device, swap chain, RTVs, readback buffer
+// OnInit — store the window handle, then run device + pipeline setup.
 // ---------------------------------------------------------------------------
-void D3D12HelloTriangle::LoadPipeline(HWND hWnd)
+void D3D12HelloTriangle::OnInit(HWND hWnd)
+{
+    m_hWnd = hWnd;
+    CreateDevice();
+    CreatePipelines();
+    CreateSceneResources();
+}
+
+// ---------------------------------------------------------------------------
+// OnRender — called every frame by the message loop.
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::OnRender()
+{
+    if (m_captureDone) return;
+    Dispatch();
+    WaitForGPU();
+    if (m_captureRequested)
+        SaveOutput();
+}
+
+// ---------------------------------------------------------------------------
+// OnDestroy
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::OnDestroy()
+{
+    WaitForGPU();
+    // m_fenceEvent is released by the base class destructor.
+}
+
+// ---------------------------------------------------------------------------
+// CreatePipelines — swap chain, RTVs, root signature, shaders, PSO.
+// Requires m_hWnd to be set (done in OnInit before this call).
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::CreatePipelines()
 {
     // ---- DXGI factory ----
     ComPtr<IDXGIFactory4> factory;
     ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
-
-    // ---- Enumerate hardware adapters and select by index ----
-    ComPtr<IDXGIAdapter1> selectedAdapter;
-    {
-        ComPtr<IDXGIAdapter1> adapter;
-        int gpuIndex = 0;
-
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
-        {
-            DXGI_ADAPTER_DESC1 desc;
-            adapter->GetDesc1(&desc);
-            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
-                continue;  // skip the WARP software renderer
-
-            if (gpuIndex == m_adapterIndex)
-            {
-                selectedAdapter = adapter;
-                wprintf(L"[HelloTriangle] GPU %d selected: %s  (VRAM: %zu MB)\n",
-                    gpuIndex,
-                    desc.Description,
-                    desc.DedicatedVideoMemory / (1024 * 1024));
-            }
-            ++gpuIndex;
-        }
-
-        if (!selectedAdapter)
-            throw std::runtime_error(
-                "Adapter index out of range. "
-                "Run with --list-adapters to see available GPUs.");
-    }
-
-    // ---- D3D12 device ----
-    ThrowIfFailed(
-        D3D12CreateDevice(selectedAdapter.Get(),
-                          D3D_FEATURE_LEVEL_11_0,
-                          IID_PPV_ARGS(&m_device)),
-        "D3D12CreateDevice");
-
-    // ---- Command queue ----
-    {
-        // Zero-init: Type  = D3D12_COMMAND_QUEUE_TYPE_DIRECT (0)
-        //            Flags = D3D12_COMMAND_QUEUE_FLAG_NONE   (0)
-        D3D12_COMMAND_QUEUE_DESC qd = {};
-        ThrowIfFailed(m_device->CreateCommandQueue(&qd, IID_PPV_ARGS(&m_commandQueue)),
-                      "CreateCommandQueue");
-    }
 
     // ---- Swap chain ----
     {
@@ -123,11 +157,11 @@ void D3D12HelloTriangle::LoadPipeline(HWND hWnd)
 
         ComPtr<IDXGISwapChain1> sc1;
         ThrowIfFailed(
-            factory->CreateSwapChainForHwnd(m_commandQueue.Get(), hWnd,
+            factory->CreateSwapChainForHwnd(m_commandQueue.Get(), m_hWnd,
                                             &sd, nullptr, nullptr, &sc1),
             "CreateSwapChainForHwnd");
 
-        factory->MakeWindowAssociation(hWnd, DXGI_MWA_NO_ALT_ENTER);
+        factory->MakeWindowAssociation(m_hWnd, DXGI_MWA_NO_ALT_ENTER);
         ThrowIfFailed(sc1.As(&m_swapChain));
         m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
     }
@@ -153,32 +187,6 @@ void D3D12HelloTriangle::LoadPipeline(HWND hWnd)
         m_device->CreateRenderTargetView(m_renderTargets[i].Get(), nullptr, handle);
     }
 
-    // ---- Command allocator ----
-    ThrowIfFailed(
-        m_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                         IID_PPV_ARGS(&m_commandAllocator)),
-        "CreateCommandAllocator");
-
-    // ---- Readback buffer (used when --output is given) ----
-    // D3D12 requires texture row pitch to be aligned to 256 bytes.
-    m_readbackRowPitch = (m_width * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1)
-                         & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1);
-
-    UINT64 readbackSize = static_cast<UINT64>(m_readbackRowPitch) * m_height;
-    auto heapProps = HeapProps(D3D12_HEAP_TYPE_READBACK);
-    auto bufDesc   = BufferDesc(readbackSize);
-    ThrowIfFailed(
-        m_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE,
-                                          &bufDesc, D3D12_RESOURCE_STATE_COPY_DEST,
-                                          nullptr, IID_PPV_ARGS(&m_readbackBuffer)),
-        "CreateCommittedResource (readback)");
-}
-
-// ---------------------------------------------------------------------------
-// LoadAssets — root signature, PSO, command list, vertex buffer, fence
-// ---------------------------------------------------------------------------
-void D3D12HelloTriangle::LoadAssets()
-{
     // ---- Root signature (empty — no shader parameters) ----
     {
         D3D12_ROOT_SIGNATURE_DESC rsd = {};
@@ -246,19 +254,30 @@ void D3D12HelloTriangle::LoadAssets()
             m_device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_pipelineState)),
             "CreateGraphicsPipelineState");
     }
+}
 
-    // ---- Command list ----
+// ---------------------------------------------------------------------------
+// CreateSceneResources — readback buffer + vertex buffer.
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::CreateSceneResources()
+{
+    // ---- Readback buffer (used when --output is given) ----
+    // D3D12 requires texture row pitch to be aligned to 256 bytes.
+    m_readbackRowPitch = (static_cast<UINT64>(m_width) * 4
+                          + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1)
+                         & ~(static_cast<UINT64>(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) - 1);
+
+    UINT64 readbackSize = m_readbackRowPitch * m_height;
+    auto heapProps = HeapProps(D3D12_HEAP_TYPE_READBACK);
+    auto bufDesc   = BufferDesc(readbackSize);
     ThrowIfFailed(
-        m_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                    m_commandAllocator.Get(),
-                                    m_pipelineState.Get(),
-                                    IID_PPV_ARGS(&m_commandList)),
-        "CreateCommandList");
-    ThrowIfFailed(m_commandList->Close());
+        m_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE,
+                                          &bufDesc, D3D12_RESOURCE_STATE_COPY_DEST,
+                                          nullptr, IID_PPV_ARGS(&m_readbackBuffer)),
+        "CreateCommittedResource (readback)");
 
     // ---- Vertex buffer: RGB triangle ----
-    // The triangle is centred and sized relative to the aspect ratio,
-    // matching the original Microsoft HelloTriangle sample.
+    // Upload heap — CPU writes directly; no command list needed.
     const Vertex verts[] = {
         { {  0.0f,   0.25f * m_aspectRatio, 0.0f }, { 1.f, 0.f, 0.f, 1.f } },  // top   — red
         { {  0.25f, -0.25f * m_aspectRatio, 0.0f }, { 0.f, 1.f, 0.f, 1.f } },  // right — green
@@ -286,50 +305,66 @@ void D3D12HelloTriangle::LoadAssets()
     m_vertexBufferView.BufferLocation = m_vertexBuffer->GetGPUVirtualAddress();
     m_vertexBufferView.StrideInBytes  = sizeof(Vertex);
     m_vertexBufferView.SizeInBytes    = vbSize;
-
-    // ---- Fence (for CPU–GPU synchronisation) ----
-    ThrowIfFailed(
-        m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence)),
-        "CreateFence");
-    m_fenceValue = 1;
-
-    m_fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-    if (!m_fenceEvent)
-        ThrowIfFailed(HRESULT_FROM_WIN32(GetLastError()), "CreateEvent");
 }
 
 // ---------------------------------------------------------------------------
-// OnInit
+// Dispatch — populate, submit, and present one frame.
 // ---------------------------------------------------------------------------
-void D3D12HelloTriangle::OnInit(HWND hWnd)
+void D3D12HelloTriangle::Dispatch()
 {
-    LoadPipeline(hWnd);
-    LoadAssets();
-}
-
-// ---------------------------------------------------------------------------
-// OnRender — called every frame by the message loop
-// ---------------------------------------------------------------------------
-void D3D12HelloTriangle::OnRender()
-{
-    if (m_captureDone) return;
-
-    // On the first frame (when --output was given), include readback commands.
-    const bool doCapture = m_captureRequested;
-
-    PopulateCommandList(doCapture);
+    PopulateCommandList(m_captureRequested);
 
     ID3D12CommandList* lists[] = { m_commandList.Get() };
     m_commandQueue->ExecuteCommandLists(1, lists);
 
     ThrowIfFailed(m_swapChain->Present(1, 0), "Present");
+}
 
-    // Wait for this frame to finish — after this point the GPU is idle
-    // and the readback buffer (if populated) is safe to Map.
-    WaitForGPU();
+// ---------------------------------------------------------------------------
+// WaitForGPU — base fence synchronisation + update the swap-chain frame index.
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::WaitForGPU()
+{
+    D3D12HeadlessBase::WaitForGPU();
+    m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
+}
 
-    if (doCapture)
-        SaveCapture();
+// ---------------------------------------------------------------------------
+// SaveOutput — map readback buffer and write PNG.
+// ---------------------------------------------------------------------------
+void D3D12HelloTriangle::SaveOutput()
+{
+    // The GPU is idle (WaitForGPU was just called), so Map is safe.
+    void* raw = nullptr;
+    D3D12_RANGE readRange = { 0, static_cast<SIZE_T>(m_readbackRowPitch) * m_height };
+    ThrowIfFailed(m_readbackBuffer->Map(0, &readRange, &raw), "Map readback buffer");
+
+    // Remove the D3D12 row-alignment padding so pixels are tightly packed.
+    std::vector<uint8_t> pixels(static_cast<size_t>(m_width) * m_height * 4);
+    for (UINT y = 0; y < m_height; ++y)
+    {
+        const uint8_t* src = static_cast<const uint8_t*>(raw)
+                             + static_cast<size_t>(y) * m_readbackRowPitch;
+        uint8_t*       dst = pixels.data() + static_cast<size_t>(y) * m_width * 4;
+        memcpy(dst, src, static_cast<size_t>(m_width) * 4);
+    }
+
+    D3D12_RANGE writeRange = { 0, 0 };
+    m_readbackBuffer->Unmap(0, &writeRange);
+
+    // Save as PNG using stb_image_write
+    std::string path = WToString(m_outputPath);
+    int ok = stbi_write_png(path.c_str(),
+                            static_cast<int>(m_width),
+                            static_cast<int>(m_height),
+                            4, pixels.data(),
+                            static_cast<int>(m_width) * 4);
+    if (!ok)
+        throw std::runtime_error("stbi_write_png failed: " + path);
+
+    wprintf(L"[HelloTriangle] Saved: %s  (%u x %u)\n",
+            m_outputPath.c_str(), m_width, m_height);
+    m_captureDone = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -384,7 +419,7 @@ void D3D12HelloTriangle::PopulateCommandList(bool doCapture)
             fp.Footprint.Width     = m_width;
             fp.Footprint.Height    = m_height;
             fp.Footprint.Depth     = 1;
-            fp.Footprint.RowPitch  = m_readbackRowPitch;
+            fp.Footprint.RowPitch  = static_cast<UINT>(m_readbackRowPitch);
 
             D3D12_TEXTURE_COPY_LOCATION dst = {};
             dst.pResource        = m_readbackBuffer.Get();
@@ -417,80 +452,4 @@ void D3D12HelloTriangle::PopulateCommandList(bool doCapture)
     }
 
     ThrowIfFailed(m_commandList->Close());
-}
-
-// ---------------------------------------------------------------------------
-// WaitForGPU — signal a fence value and stall the CPU until the GPU reaches it
-// ---------------------------------------------------------------------------
-void D3D12HelloTriangle::WaitForGPU()
-{
-    const UINT64 value = m_fenceValue++;
-    ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), value));
-
-    if (m_fence->GetCompletedValue() < value)
-    {
-        ThrowIfFailed(m_fence->SetEventOnCompletion(value, m_fenceEvent));
-        WaitForSingleObject(m_fenceEvent, INFINITE);
-    }
-
-    m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
-}
-
-// ---------------------------------------------------------------------------
-// SaveCapture — map readback buffer and write PNG
-// ---------------------------------------------------------------------------
-void D3D12HelloTriangle::SaveCapture()
-{
-    // The GPU is idle (WaitForGPU was just called), so Map is safe.
-    void* raw = nullptr;
-    D3D12_RANGE readRange = { 0, static_cast<SIZE_T>(m_readbackRowPitch) * m_height };
-    ThrowIfFailed(m_readbackBuffer->Map(0, &readRange, &raw), "Map readback buffer");
-
-    // Remove the D3D12 row-alignment padding so pixels are tightly packed.
-    std::vector<uint8_t> pixels(static_cast<size_t>(m_width) * m_height * 4);
-    for (UINT y = 0; y < m_height; ++y)
-    {
-        const uint8_t* src = static_cast<const uint8_t*>(raw)
-                             + static_cast<size_t>(y) * m_readbackRowPitch;
-        uint8_t*       dst = pixels.data() + static_cast<size_t>(y) * m_width * 4;
-        memcpy(dst, src, static_cast<size_t>(m_width) * 4);
-    }
-
-    D3D12_RANGE writeRange = { 0, 0 };
-    m_readbackBuffer->Unmap(0, &writeRange);
-
-    // Save as PNG using stb_image_write
-    std::string path = WToUtf8(m_outputPath);
-    int ok = stbi_write_png(path.c_str(),
-                            static_cast<int>(m_width),
-                            static_cast<int>(m_height),
-                            4, pixels.data(),
-                            static_cast<int>(m_width) * 4);
-    if (!ok)
-        throw std::runtime_error("stbi_write_png failed: " + path);
-
-    wprintf(L"[HelloTriangle] Saved: %s  (%u x %u)\n",
-            m_outputPath.c_str(), m_width, m_height);
-    m_captureDone = true;
-}
-
-// ---------------------------------------------------------------------------
-// OnDestroy
-// ---------------------------------------------------------------------------
-void D3D12HelloTriangle::OnDestroy()
-{
-    WaitForGPU();
-    CloseHandle(m_fenceEvent);
-}
-
-// ---------------------------------------------------------------------------
-// WToUtf8 helper
-// ---------------------------------------------------------------------------
-/*static*/ std::string D3D12HelloTriangle::WToUtf8(const std::wstring& w)
-{
-    if (w.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string s(n - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), n, nullptr, nullptr);
-    return s;
 }
