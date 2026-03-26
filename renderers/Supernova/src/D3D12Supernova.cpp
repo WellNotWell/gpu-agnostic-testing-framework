@@ -269,7 +269,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 D3D12Supernova::D3D12Supernova(UINT width, UINT height,
                                 int adapterIndex,
                                 std::wstring outputPath)
-    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
+    : D3D12AppBase(width, height, adapterIndex, std::move(outputPath))
 {}
 
 void D3D12Supernova::CreatePipelines()
@@ -490,7 +490,7 @@ void D3D12Supernova::SaveOutput()
         exrHeader.requested_pixel_types[c] = TINYEXR_PIXELTYPE_FLOAT;
     }
 
-    std::string path = WToUtf8(m_outputPath);
+    std::string path = WToString(m_outputPath);
     const char* exrErr = nullptr;
     int ret = SaveEXRImageToFile(&exrImg, &exrHeader, path.c_str(), &exrErr);
 

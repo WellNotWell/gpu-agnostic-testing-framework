@@ -94,7 +94,7 @@ D3D12HelloTriangle::D3D12HelloTriangle(UINT         width,
                                        UINT         height,
                                        int          adapterIndex,
                                        std::wstring outputPath)
-    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
+    : D3D12AppBase(width, height, adapterIndex, std::move(outputPath))
     , m_aspectRatio(static_cast<float>(width) / static_cast<float>(height))
     , m_captureRequested(!m_outputPath.empty())
 {
@@ -325,7 +325,7 @@ void D3D12HelloTriangle::Dispatch()
 // ---------------------------------------------------------------------------
 void D3D12HelloTriangle::WaitForGPU()
 {
-    D3D12HeadlessBase::WaitForGPU();
+    D3D12AppBase::WaitForGPU();
     m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
 }
 

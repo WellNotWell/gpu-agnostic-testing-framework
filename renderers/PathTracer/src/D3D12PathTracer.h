@@ -15,7 +15,7 @@
 //
 // Expected FLIP error between NVIDIA RTX and Intel UHD: ~5-15 %
 // ---------------------------------------------------------------------------
-class D3D12PathTracer : public D3D12HeadlessBase
+class D3D12PathTracer : public D3D12AppBase
 {
 public:
     D3D12PathTracer(UINT width, UINT height, int adapterIndex,

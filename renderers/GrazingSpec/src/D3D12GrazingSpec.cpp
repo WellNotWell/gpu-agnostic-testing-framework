@@ -385,7 +385,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 D3D12GrazingSpec::D3D12GrazingSpec(UINT width, UINT height,
                                     int adapterIndex,
                                     std::wstring outputPath)
-    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
+    : D3D12AppBase(width, height, adapterIndex, std::move(outputPath))
 {}
 
 void D3D12GrazingSpec::CreatePipelines()
@@ -565,7 +565,7 @@ void D3D12GrazingSpec::SaveOutput()
     D3D12_RANGE writeRange = {};
     m_readbackBuffer->Unmap(0, &writeRange);
 
-    std::string path = WToUtf8(m_outputPath);
+    std::string path = WToString(m_outputPath);
     if (!stbi_write_png(path.c_str(), (int)m_width, (int)m_height,
                          4, pixels.data(), (int)(m_width * 4)))
         throw std::runtime_error("stbi_write_png failed: " + path);

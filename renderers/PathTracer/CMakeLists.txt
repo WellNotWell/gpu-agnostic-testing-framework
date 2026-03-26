@@ -10,25 +10,10 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# ---- Fetch stb (for PNG saving) ----------------------------------------------
-include(FetchContent)
-
-FetchContent_Declare(
-    stb_pt
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(stb_pt)
-
-add_library(stb_pt_iface INTERFACE)
-target_include_directories(stb_pt_iface INTERFACE "${stb_pt_SOURCE_DIR}")
-
 # ---- PathTracer executable ---------------------------------------------------
 add_executable(PathTracer
     src/Main.cpp
     src/D3D12PathTracer.cpp
-    src/stb_impl.cpp
     "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
@@ -38,7 +23,7 @@ target_include_directories(PathTracer PRIVATE
 )
 
 target_link_libraries(PathTracer PRIVATE
-    stb_pt_iface
+    stb_lib
     d3d12
     dxgi
     d3dcompiler

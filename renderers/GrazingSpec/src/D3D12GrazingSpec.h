@@ -36,7 +36,7 @@
 //     that highlights only appear at very narrow half-vector windows.
 //   - One reflection bounce from all surfaces (metallic > 0.5).
 // ---------------------------------------------------------------------------
-class D3D12GrazingSpec : public D3D12HeadlessBase
+class D3D12GrazingSpec : public D3D12AppBase
 {
 public:
     D3D12GrazingSpec(UINT width, UINT height, int adapterIndex,

@@ -10,25 +10,10 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# ---- Fetch stb (for PNG saving) ----------------------------------------------
-include(FetchContent)
-
-FetchContent_Declare(
-    stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(stb)
-
-add_library(stb_ht INTERFACE)
-target_include_directories(stb_ht INTERFACE "${stb_SOURCE_DIR}")
-
 # ---- HelloTriangle executable ------------------------------------------------
 add_executable(HelloTriangle WIN32
     src/Main.cpp
     src/D3D12HelloTriangle.cpp
-    src/stb_impl.cpp          # stb_image_write implementation isolated here
     "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
 )
 
@@ -38,7 +23,7 @@ target_include_directories(HelloTriangle PRIVATE
 )
 
 target_link_libraries(HelloTriangle PRIVATE
-    stb_ht
+    stb_lib
     d3d12
     dxgi
     d3dcompiler

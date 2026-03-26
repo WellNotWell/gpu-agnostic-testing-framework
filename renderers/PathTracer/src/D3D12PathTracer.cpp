@@ -341,7 +341,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
 D3D12PathTracer::D3D12PathTracer(UINT width, UINT height,
                                  int adapterIndex, std::wstring outputPath)
-    : D3D12HeadlessBase(width, height, adapterIndex, std::move(outputPath))
+    : D3D12AppBase(width, height, adapterIndex, std::move(outputPath))
 {}
 
 // ---------------------------------------------------------------------------

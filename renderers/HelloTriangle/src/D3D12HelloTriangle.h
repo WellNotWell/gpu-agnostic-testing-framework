@@ -10,7 +10,7 @@
 //   - PNG screenshot capture via --output flag
 //   - Console reporting of selected GPU name and VRAM
 // ---------------------------------------------------------------------------
-class D3D12HelloTriangle : public D3D12HeadlessBase
+class D3D12HelloTriangle : public D3D12AppBase
 {
 public:
     D3D12HelloTriangle(UINT         width,
