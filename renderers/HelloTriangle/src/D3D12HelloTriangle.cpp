@@ -55,28 +55,8 @@ inline D3D12_BLEND_DESC DefaultBlendDesc()
 extern "C" int stbi_write_png(char const* filename, int x, int y, int comp,
                                const void* data, int stride_bytes);
 
-// ---------------------------------------------------------------------------
-// HLSL shader source (compiled at runtime with D3DCompile)
-// ---------------------------------------------------------------------------
-static const char* kShaderSource = R"HLSL(
-struct PSInput {
-    float4 position : SV_POSITION;
-    float4 color    : COLOR;
-};
-
-PSInput VSMain(float4 position : POSITION, float4 color : COLOR)
-{
-    PSInput r;
-    r.position = position;
-    r.color    = color;
-    return r;
-}
-
-float4 PSMain(PSInput input) : SV_TARGET
-{
-    return input.color;
-}
-)HLSL";
+#include "CompiledVS.h"
+#include "CompiledPS.h"
 
 // ---------------------------------------------------------------------------
 // Vertex layout
@@ -210,22 +190,6 @@ void D3D12HelloTriangle::CreatePipelines()
             "CreateRootSignature");
     }
 
-    // ---- Compile HLSL shaders at runtime ----
-    ComPtr<ID3DBlob> vs, ps, err;
-    const UINT flags = 0;
-
-    ThrowIfFailed(
-        D3DCompile(kShaderSource, strlen(kShaderSource),
-                   "shader", nullptr, nullptr,
-                   "VSMain", "vs_5_0", flags, 0, &vs, &err),
-        "D3DCompile VSMain");
-
-    ThrowIfFailed(
-        D3DCompile(kShaderSource, strlen(kShaderSource),
-                   "shader", nullptr, nullptr,
-                   "PSMain", "ps_5_0", flags, 0, &ps, &err),
-        "D3DCompile PSMain");
-
     // ---- Pipeline state object ----
     {
         D3D12_INPUT_ELEMENT_DESC layout[] = {
@@ -238,8 +202,8 @@ void D3D12HelloTriangle::CreatePipelines()
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
         pso.InputLayout           = { layout, _countof(layout) };
         pso.pRootSignature        = m_rootSignature.Get();
-        pso.VS                    = { vs->GetBufferPointer(), vs->GetBufferSize() };
-        pso.PS                    = { ps->GetBufferPointer(), ps->GetBufferSize() };
+        pso.VS                    = { g_VS, sizeof(g_VS) };
+        pso.PS                    = { g_PS, sizeof(g_PS) };
         pso.RasterizerState       = DefaultRasterizerDesc();
         pso.BlendState            = DefaultBlendDesc();
         pso.DepthStencilState.DepthEnable   = FALSE;
