@@ -205,5 +205,5 @@ void D3D12Supernova::SaveOutput() {
         throw std::runtime_error(msg);
     }
 
-    printf("[Supernova] Adapter %d — Saved: %s  (%u x %u)\n", m_adapterIndex, path.c_str(), m_width, m_height);
+    printf("[Supernova] Adapter %d - Saved: %s  (%u x %u)\n", m_adapterIndex, path.c_str(), m_width, m_height);
 }

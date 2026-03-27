@@ -157,5 +157,5 @@ void D3D12GrazingSpec::SaveOutput() {
     if (!stbi_write_png(path.c_str(), (int) m_width, (int) m_height, 4, pixels.data(), (int) (m_width * 4)))
         throw std::runtime_error("stbi_write_png failed: " + path);
 
-    printf("[GrazingSpec] Adapter %d — Saved: %s  (%u x %u)\n", m_adapterIndex, path.c_str(), m_width, m_height);
+    printf("[GrazingSpec] Adapter %d - Saved: %s  (%u x %u)\n", m_adapterIndex, path.c_str(), m_width, m_height);
 }
