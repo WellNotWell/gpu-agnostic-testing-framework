@@ -10,17 +10,6 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 include(FetchContent)
 
 FetchContent_Declare(
-        stb
-        GIT_REPOSITORY https://github.com/nothings/stb.git
-        GIT_TAG master
-        GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(stb)
-
-add_library(stb INTERFACE)
-target_include_directories(stb INTERFACE "${stb_SOURCE_DIR}")
-
-FetchContent_Declare(
         nvflip
         GIT_REPOSITORY https://github.com/NVlabs/flip.git
         GIT_TAG main
@@ -38,10 +27,6 @@ endif ()
 add_library(nvflip_headers INTERFACE)
 target_include_directories(nvflip_headers INTERFACE "${nvflip_SOURCE_DIR}/src/cpp")
 
-add_library(tinyexr_flip_headers INTERFACE)
-target_include_directories(tinyexr_flip_headers INTERFACE
-        "${CMAKE_SOURCE_DIR}/third_party/tinyexr")
-
 configure_file(
         "${nvflip_SOURCE_DIR}/src/cpp/FLIP.h"
         "${CMAKE_CURRENT_BINARY_DIR}/nvidia_FLIP_impl.h"
@@ -50,7 +35,6 @@ configure_file(
 
 add_executable(flip_tool
         src/main.cpp
-        src/image.cpp
         src/flip.cpp
         )
 
@@ -60,7 +44,7 @@ target_include_directories(flip_tool
         "${CMAKE_CURRENT_BINARY_DIR}"
         )
 
-target_link_libraries(flip_tool PRIVATE stb nvflip_headers tinyexr_flip_headers)
+target_link_libraries(flip_tool PRIVATE flip_image nvflip_headers)
 
 if (MSVC)
     target_compile_options(flip_tool PRIVATE /W4 /WX-)

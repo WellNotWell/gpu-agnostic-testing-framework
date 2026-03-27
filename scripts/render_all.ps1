@@ -21,8 +21,13 @@
 .PARAMETER Height
     Render height in pixels.  Default: 1080.
 
+.PARAMETER FlipVersion
+    Which FLIP algorithm to use for comparisons: 1 (flip_tool.exe) or 2 (flip_tool_2.exe).
+    Default: 2.
+
 .EXAMPLE
     .\scripts\render_all.ps1
+    .\scripts\render_all.ps1 -FlipVersion 1
     .\scripts\render_all.ps1 -AdapterCount 2 -Width 2560 -Height 1440
     .\scripts\render_all.ps1 -BinDir "D:\my\custom\bin"
 #>
@@ -31,7 +36,9 @@ param(
     [string] $BinDir        = "",
     [int]    $AdapterCount  = 2,
     [int]    $Width         = 1920,
-    [int]    $Height        = 1080
+    [int]    $Height        = 1080,
+    [ValidateSet(1,2)]
+    [int]    $FlipVersion   = 2
 )
 
 Set-StrictMode -Version Latest
@@ -66,7 +73,14 @@ $Scenes = @(
     [pscustomobject]@{ Name = "supernova";     Exe = "Supernova.exe";     Ext = "exr" }
 )
 
-$FlipExe = Join-Path $BinDir "flip_tool.exe"
+# Select FLIP executable based on -FlipVersion
+if ($FlipVersion -eq 1) {
+    $FlipExe  = Join-Path $BinDir "flip_tool.exe"
+    $FlipName = "flip_tool   (v1)"
+} else {
+    $FlipExe  = Join-Path $BinDir "flip_tool_2.exe"
+    $FlipName = "flip_tool_2 (v2)"
+}
 
 # ---------------------------------------------------------------------------
 # Helper: run a process and BLOCK until it exits (works for both console and
@@ -137,11 +151,11 @@ if ($AdapterCount -lt 2) {
 }
 
 if (-not (Test-Path $FlipExe)) {
-    Write-Warning "flip_tool.exe not found at $FlipExe - skipping FLIP comparisons."
+    Write-Warning "$FlipName not found at $FlipExe - skipping FLIP comparisons."
     exit 0
 }
 
-Write-Host "=== FLIP comparisons (reference = GPU 0) ===" -ForegroundColor Cyan
+Write-Host "=== FLIP comparisons via $FlipName (reference = GPU 0) ===" -ForegroundColor Cyan
 Write-Host ""
 
 $allMatch = $true
@@ -164,21 +178,19 @@ foreach ($scene in $Scenes) {
         }
 
         $label = "$($scene.Name)  GPU 0 vs GPU $gpu"
-        Write-Host "  FLIP  $label"
+        Write-Host "  FLIP v$FlipVersion  $label"
 
         # Capture flip_tool output so we can colorize individual lines.
         $flipOutput = & $FlipExe --reference $refFile --test $testFile --output-diff $diffFile --print-raw 2>&1
         $flipExit   = $LASTEXITCODE
+        $flipColor  = if ($flipExit -eq 0) { 'Green' } else { 'Yellow' }
 
         foreach ($line in $flipOutput) {
             $lineStr = "$line"
-            if     ($lineStr -match '^Result:\s*MATCH')      { Write-Host "  $lineStr" -ForegroundColor Green  }
-            elseif ($lineStr -match '^Result:\s*DIFFERENT')  { Write-Host "  $lineStr" -ForegroundColor Yellow }
-            elseif ($lineStr -match '^Mean FLIP error:') {
-                $color = if ($flipExit -eq 0) { 'Green' } else { 'Yellow' }
-                Write-Host "  $lineStr" -ForegroundColor $color
-            }
-            else { Write-Host "  $lineStr" }
+            if   ($lineStr -match '^Result:\s*MATCH')       { Write-Host "  $lineStr" -ForegroundColor Green  }
+            elseif ($lineStr -match '^Result:\s*DIFFERENT') { Write-Host "  $lineStr" -ForegroundColor Yellow }
+            elseif ($lineStr -match '^Diff image saved to:') { Write-Host "  $lineStr" }
+            else { Write-Host "  $lineStr" -ForegroundColor $flipColor }
         }
 
         if ($flipExit -eq 0) {

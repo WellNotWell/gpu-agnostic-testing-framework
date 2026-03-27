@@ -10,4 +10,7 @@ endif ()
 
 add_subdirectory(renderers)
 
+add_subdirectory(flip_image)
 add_subdirectory(flip_tool)
+
+add_subdirectory(flip_tool_2)
