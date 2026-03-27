@@ -10,10 +10,10 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 include(FetchContent)
 
 FetchContent_Declare(
-    stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
+        stb
+        GIT_REPOSITORY https://github.com/nothings/stb.git
+        GIT_TAG master
+        GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(stb)
 
@@ -21,60 +21,60 @@ add_library(stb INTERFACE)
 target_include_directories(stb INTERFACE "${stb_SOURCE_DIR}")
 
 FetchContent_Declare(
-    nvflip
-    GIT_REPOSITORY https://github.com/NVlabs/flip.git
-    GIT_TAG        main
-    GIT_SHALLOW    TRUE
+        nvflip
+        GIT_REPOSITORY https://github.com/NVlabs/flip.git
+        GIT_TAG main
+        GIT_SHALLOW TRUE
 )
 
-if(POLICY CMP0169)
+if (POLICY CMP0169)
     cmake_policy(SET CMP0169 OLD)
-endif()
+endif ()
 FetchContent_GetProperties(nvflip)
-if(NOT nvflip_POPULATED)
+if (NOT nvflip_POPULATED)
     FetchContent_Populate(nvflip)
-endif()
+endif ()
 
 add_library(nvflip_headers INTERFACE)
 target_include_directories(nvflip_headers INTERFACE "${nvflip_SOURCE_DIR}/src/cpp")
 
 add_library(tinyexr_flip_headers INTERFACE)
 target_include_directories(tinyexr_flip_headers INTERFACE
-    "${CMAKE_SOURCE_DIR}/third_party/tinyexr")
+        "${CMAKE_SOURCE_DIR}/third_party/tinyexr")
 
 configure_file(
-    "${nvflip_SOURCE_DIR}/src/cpp/FLIP.h"
-    "${CMAKE_CURRENT_BINARY_DIR}/nvidia_FLIP_impl.h"
-    COPYONLY
+        "${nvflip_SOURCE_DIR}/src/cpp/FLIP.h"
+        "${CMAKE_CURRENT_BINARY_DIR}/nvidia_FLIP_impl.h"
+        COPYONLY
 )
 
 add_executable(flip_tool
-    src/main.cpp
-    src/image.cpp
-    src/flip.cpp
-)
+        src/main.cpp
+        src/image.cpp
+        src/flip.cpp
+        )
 
 target_include_directories(flip_tool
-    PRIVATE
+        PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}"
-)
+        )
 
 target_link_libraries(flip_tool PRIVATE stb nvflip_headers tinyexr_flip_headers)
 
-if(MSVC)
+if (MSVC)
     target_compile_options(flip_tool PRIVATE /W4 /WX-)
-else()
+else ()
     target_compile_options(flip_tool PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+endif ()
 
-if(CMAKE_BUILD_TYPE STREQUAL "Release" OR NOT CMAKE_BUILD_TYPE)
-    if(MSVC)
+if (CMAKE_BUILD_TYPE STREQUAL "Release" OR NOT CMAKE_BUILD_TYPE)
+    if (MSVC)
         target_compile_options(flip_tool PRIVATE /O2 /arch:AVX2)
-    else()
+    else ()
         target_compile_options(flip_tool PRIVATE -O3 -march=native)
-    endif()
-endif()
+    endif ()
+endif ()
 
 install(TARGETS flip_tool DESTINATION bin)
 

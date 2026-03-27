@@ -67,7 +67,7 @@ Triggered automatically when any pixel value exceeds 1.0.
 
 | Tool | Version |
 |------|---------|
-| CMake | >= 3.16 |
+| CMake | > = 3.16 |
 | MSVC | 2019+ |
 | Internet (first build) | FetchContent downloads stb + NVlabs FLIP |
 
@@ -251,6 +251,7 @@ Cook-Torrance BRDF (GGX NDF + Smith G + Schlick Fresnel, **no denominator
 clamping**) on a mirror-polished floor viewed at ~0.2 degrees elevation.
 
 **FP divergence sources:**
+
 - `rsqrt()` in `normalize(L+V)` when half-vector y-component ~= 0
 - `sqrt(disc)` in sphere intersection repeated across lights and bounces
 

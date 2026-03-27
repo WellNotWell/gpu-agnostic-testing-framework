@@ -1,31 +1,24 @@
 #pragma once
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
-#include <stdexcept>
 
 // ----------------------------------------------------------------------------
 // Image — simple floating-point RGBA image container.
 // Pixels are stored in row-major order, each channel in [0, 1].
 // ----------------------------------------------------------------------------
-struct Image
-{
-    int width  = 0;
+struct Image {
+    int width = 0;
     int height = 0;
 
     // Interleaved RGBA, size == width * height * 4
     std::vector<float> pixels;
 
     // Access pixel channel at (x, y): channel c in {0=R,1=G,2=B,3=A}
-    float& at(int x, int y, int c)
-    {
-        return pixels[(y * width + x) * 4 + c];
-    }
-    float at(int x, int y, int c) const
-    {
-        return pixels[(y * width + x) * 4 + c];
-    }
+    float& at(int x, int y, int c) { return pixels[(y * width + x) * 4 + c]; }
+    float at(int x, int y, int c) const { return pixels[(y * width + x) * 4 + c]; }
 
     bool empty() const { return pixels.empty(); }
 };

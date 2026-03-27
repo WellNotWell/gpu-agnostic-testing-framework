@@ -36,20 +36,18 @@
 //     that highlights only appear at very narrow half-vector windows.
 //   - One reflection bounce from all surfaces (metallic > 0.5).
 // ---------------------------------------------------------------------------
-class D3D12GrazingSpec : public D3D12AppBase
-{
+class D3D12GrazingSpec : public D3D12AppBase {
 public:
-    D3D12GrazingSpec(UINT width, UINT height, int adapterIndex,
-                     std::wstring outputPath);
+    D3D12GrazingSpec(UINT width, UINT height, int adapterIndex, std::wstring outputPath);
 
 private:
-    ComPtr<ID3D12RootSignature>       m_rootSignature;
-    ComPtr<ID3D12PipelineState>       m_pso;
-    ComPtr<ID3D12DescriptorHeap>      m_descHeap;
-    ComPtr<ID3D12Resource>            m_outputTexture;
+    ComPtr<ID3D12RootSignature> m_rootSignature;
+    ComPtr<ID3D12PipelineState> m_pso;
+    ComPtr<ID3D12DescriptorHeap> m_descHeap;
+    ComPtr<ID3D12Resource> m_outputTexture;
 
-    void CreatePipelines()      override;  // compile shader, root sig, PSO
+    void CreatePipelines() override;       // compile shader, root sig, PSO
     void CreateSceneResources() override;  // output texture + readback buffer
-    void Dispatch()             override;  // record and submit compute work
-    void SaveOutput()           override;  // map readback buffer + write PNG
+    void Dispatch() override;              // record and submit compute work
+    void SaveOutput() override;            // map readback buffer + write PNG
 };
