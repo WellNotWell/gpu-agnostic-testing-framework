@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Renders all headless scenes on every available GPU and compares outputs with FLIP.
+    Renders all scenes on every available GPU and compares outputs with FLIP.
 
 .DESCRIPTION
     For each adapter index (0, 1, ...):
-      - runs GrazingSpec, PathTracer, Supernova with  --adapter N --output results\<name>_gpuN.<ext>
+      - runs renderers with  --adapter N --output results\<name>_gpuN.<ext>
     Then for every pair of adapters runs flip_tool --test gpuA --reference gpuB and prints the verdict.
 
 .PARAMETER BinDir
@@ -44,9 +44,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# ---------------------------------------------------------------------------
-# Resolve paths
-# ---------------------------------------------------------------------------
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ResultsDir  = Join-Path $ProjectRoot "results"
 
@@ -63,9 +60,6 @@ if (-not (Test-Path $ResultsDir)) {
     New-Item -ItemType Directory -Path $ResultsDir | Out-Null
 }
 
-# ---------------------------------------------------------------------------
-# Scene definitions:  name, executable, output extension
-# ---------------------------------------------------------------------------
 $Scenes = @(
     [pscustomobject]@{ Name = "hellotriangle"; Exe = "HelloTriangle.exe"; Ext = "png" }
     [pscustomobject]@{ Name = "grazingspec";   Exe = "GrazingSpec.exe";   Ext = "png" }
@@ -73,7 +67,6 @@ $Scenes = @(
     [pscustomobject]@{ Name = "supernova";     Exe = "Supernova.exe";     Ext = "exr" }
 )
 
-# Select FLIP executable based on -FlipVersion
 if ($FlipVersion -eq 1) {
     $FlipExe  = Join-Path $BinDir "flip_tool.exe"
     $FlipName = "flip_tool   (v1)"
@@ -82,14 +75,8 @@ if ($FlipVersion -eq 1) {
     $FlipName = "flip_tool_2 (v2)"
 }
 
-# ---------------------------------------------------------------------------
-# Helper: run a process and BLOCK until it exits (works for both console and
-# GUI subsystem exes).  Paths with spaces are quoted automatically.
-# ---------------------------------------------------------------------------
 function Invoke-Renderer {
     param([string]$Exe, [string[]]$ArgList)
-    # Build a properly-quoted argument string so paths that contain spaces
-    # survive the Start-Process command-line construction.
     $argStr = ($ArgList | ForEach-Object {
         if ($_ -match '\s') { "`"$_`"" } else { $_ }
     }) -join ' '
@@ -99,17 +86,11 @@ function Invoke-Renderer {
     }
 }
 
-# ---------------------------------------------------------------------------
-# 1. List adapters (informational)
-# ---------------------------------------------------------------------------
 Write-Host ""
 Write-Host "=== Available GPU adapters ===" -ForegroundColor Cyan
 & (Join-Path $BinDir "GrazingSpec.exe") --list-adapters
 Write-Host ""
 
-# ---------------------------------------------------------------------------
-# 2. Render every scene on every adapter
-# ---------------------------------------------------------------------------
 Write-Host "=== Rendering $($Scenes.Count) scene(s) on $AdapterCount adapter(s) ===" -ForegroundColor Cyan
 Write-Host "    Resolution : ${Width}x${Height}"
 Write-Host "    Output dir : $ResultsDir"
@@ -142,9 +123,6 @@ foreach ($scene in $Scenes) {
     Write-Host ""
 }
 
-# ---------------------------------------------------------------------------
-# 3. FLIP comparisons — compare every adapter pair (0 vs 1, 0 vs 2, ...)
-# ---------------------------------------------------------------------------
 if ($AdapterCount -lt 2) {
     Write-Host "(Only one adapter rendered - skipping FLIP comparisons.)" -ForegroundColor Yellow
     exit 0
@@ -180,7 +158,6 @@ foreach ($scene in $Scenes) {
         $label = "$($scene.Name)  GPU 0 vs GPU $gpu"
         Write-Host "  FLIP v$FlipVersion  $label"
 
-        # Capture flip_tool output so we can colorize individual lines.
         $flipOutput = & $FlipExe --reference $refFile --test $testFile --output-diff $diffFile --print-raw 2>&1
         $flipExit   = $LASTEXITCODE
         $flipColor  = if ($flipExit -eq 0) { 'Green' } else { 'Yellow' }

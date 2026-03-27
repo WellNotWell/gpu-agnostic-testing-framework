@@ -1,18 +1,12 @@
 #pragma once
 #include "../../shared/D3D12Helpers.h"
 
-// ---------------------------------------------------------------------------
-// HelloTriangle-specific helpers (not needed by headless compute renderers)
-// ---------------------------------------------------------------------------
-
-// CPU descriptor handle with offset
 inline D3D12_CPU_DESCRIPTOR_HANDLE DescHandle(D3D12_CPU_DESCRIPTOR_HANDLE base, int index, UINT stride) {
     D3D12_CPU_DESCRIPTOR_HANDLE h = base;
     h.ptr += static_cast<SIZE_T>(index) * stride;
     return h;
 }
 
-// Default rasterizer state (solid, back-face cull, depth-clip on)
 inline D3D12_RASTERIZER_DESC DefaultRasterizerDesc() {
     D3D12_RASTERIZER_DESC d = {};
     d.FillMode = D3D12_FILL_MODE_SOLID;
@@ -29,7 +23,6 @@ inline D3D12_RASTERIZER_DESC DefaultRasterizerDesc() {
     return d;
 }
 
-// Default blend state (no blending, write all channels)
 inline D3D12_BLEND_DESC DefaultBlendDesc() {
     D3D12_BLEND_DESC d = {};
     d.AlphaToCoverageEnable = FALSE;

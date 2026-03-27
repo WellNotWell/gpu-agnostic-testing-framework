@@ -1,9 +1,6 @@
 #include "D3D12PathTracer.h"
 #include <shellapi.h>
 
-// ---------------------------------------------------------------------------
-// AppConfig
-// ---------------------------------------------------------------------------
 struct AppConfig {
     UINT width = 1280;
     UINT height = 720;
@@ -85,11 +82,7 @@ static void ListAdapters() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Entry point — console application (no window needed)
-// ---------------------------------------------------------------------------
 int main() {
-    // Attach to parent console so `& PathTracer.exe` output is visible in PowerShell
     AttachConsole(ATTACH_PARENT_PROCESS);
 
     AppConfig cfg = ParseCommandLine();

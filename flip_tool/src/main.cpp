@@ -8,9 +8,6 @@
 #include <string>
 #include <unordered_map>
 
-// ============================================================================
-//  CLI Argument Parser
-// ============================================================================
 struct Args {
     std::string testPath;
     std::string referencePath;
@@ -23,7 +20,6 @@ struct Args {
     bool help = false;
 
     // Pixels-per-degree override (0 = compute from monitor params)
-    // NVIDIA FLIP tool default is 67.0 ppd.
     float ppd = 0.0f;
 
     // Display / monitor parameters (used only when ppd == 0)
@@ -116,9 +112,7 @@ static Args parseArgs(int argc, char* argv[]) {
     return args;
 }
 
-// ============================================================================
-//  main
-// ============================================================================
+
 int main(int argc, char* argv[]) {
     Args args;
     try {
@@ -139,9 +133,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Load images                                                        //
-    // ------------------------------------------------------------------ //
     Image testImg, refImg;
     try {
         testImg = args.hdr ? loadImageHDR(args.testPath) : loadImageAuto(args.testPath);
@@ -151,9 +142,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Run FLIP                                                           //
-    // ------------------------------------------------------------------ //
     FlipOptions opts;
     opts.ppd = args.ppd;
     opts.monitorDistance = args.monitorDistance;
@@ -171,10 +159,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Output                                                             //
-    // ------------------------------------------------------------------ //
-    // Fix output precision to one decimal place for similarity percentage
     std::cout.setf(std::ios::fixed);
     std::cout.precision(1);
 
@@ -189,19 +173,15 @@ int main(int argc, char* argv[]) {
     const bool isMatch = (result.similarityPercent / 100.0f) >= args.threshold;
     std::cout << "Result: " << (isMatch ? "MATCH" : "DIFFERENT") << "\n";
 
-    // ------------------------------------------------------------------ //
-    //  Optionally save diff image                                         //
-    // ------------------------------------------------------------------ //
     if (!args.outputDiffPath.empty()) {
         try {
             saveImage(args.outputDiffPath, result.errorMap);
             std::cout << "Diff image saved to: " << args.outputDiffPath << "\n";
         } catch (const std::exception& e) {
             std::cerr << "Warning: could not save diff image: " << e.what() << "\n";
-            // Non-fatal — still return based on FLIP result
         }
     }
 
-    // Exit 0 = MATCH, 1 = DIFFERENT  (useful for scripting / CI)
+    // Exit 0 = MATCH, 1 = DIFFERENT
     return isMatch ? EXIT_SUCCESS : EXIT_FAILURE;
 }

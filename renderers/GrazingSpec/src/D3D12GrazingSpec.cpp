@@ -2,50 +2,7 @@
 
 extern "C" int stbi_write_png(const char* filename, int x, int y, int comp, const void* data, int stride_bytes);
 
-// ---------------------------------------------------------------------------
-// HLSL — Specular / Grazing-angle stress renderer (compute shader, cs_5_0)
-//
-// FP divergence sources (all intentional, no protective clamping added):
-//
-//  1. GGX NDF spike:  D = a² / (π·den²)  where  den = NdotH²·(a²-1)+1
-//     With a=0.005…0.02 and NdotH near 1, den ≈ 0 → D → +∞.
-//     Any ULP error in NdotH propagates as ΔD = 2·a²·NdotH·(a²-1)·|ΔNdotH| / (π·den³).
-//     At near-grazing half-vector angle this is O(10⁵)·|ΔNdotH|.
-//
-//  2. Half-vector normalisation at grazing:
-//     H = normalize(L+V).  When L·y + V·y ≈ 0 (both rays graze the surface)
-//     the unnormalised vector has a tiny y component.  rsqrt() of a small
-//     value amplifies 1-ULP differences between vendor implementations.
-//
-//  3. Smith G at grazing:
-//     G₁(x) = NdotX / (NdotX·(1-k)+k),  k = (α+1)²/8 ≈ 0.13 for α=0.01
-//     NdotV ≈ 0.002 → G₁ ≈ NdotV/k.  Vendor difference of 1 ULP in NdotV
-//     (≈6×10⁻⁸) produces ΔG₁ ≈ 4.6×10⁻⁷, then ×D produces visible error.
-//
-//  4. Schlick Fresnel at grazing:
-//     F = F0 + (1-F0)·pow(1-VdotH, 5).  Half-vector VdotH ≈ 0.001-0.01 at
-//     grazing; pow(~1-ε, 5) ≈ 1-5ε.  Vendor pow() error in the base amplifies
-//     through 5× derivative.
-//
-//  5. Reflected ray compounding:
-//     R = rd - 2·dot(rd,N)·N.  At grazing dot(rd,N) ≈ 0.002; 1 ULP error
-//     in dot() shifts R, changing hit point, NdotL, NdotV in bounce 2 — the
-//     errors from points 1-4 propagate multiplicatively.
-//
-// Scene layout (viewed from y=0.05, nearly horizontal):
-//   Floor    : polished titanium-white steel,  α = 0.008,  metallic = 0.98
-//   Sphere 0 : chrome (pure Fresnel mirror),   α = 0.005,  metallic = 1.0
-//   Sphere 1 : gold,                            α = 0.012,  metallic = 1.0
-//   Sphere 2 : copper,                          α = 0.018,  metallic = 1.0
-//   Sphere 3 : platinum,                        α = 0.009,  metallic = 1.0
-//   Sphere 4 : tiny mirror ball (floor-level),  α = 0.004,  metallic = 0.95
-//   Sphere 5 : tiny mirror ball (floor-level),  α = 0.004,  metallic = 0.95
-// ---------------------------------------------------------------------------
 #include "CompiledShader.h"
-
-// ---------------------------------------------------------------------------
-//  D3D12GrazingSpec — C++ host
-// ---------------------------------------------------------------------------
 
 D3D12GrazingSpec::D3D12GrazingSpec(UINT width, UINT height, int adapterIndex, std::wstring outputPath)
         : D3D12AppBase(width, height, adapterIndex, std::move(outputPath)) {}

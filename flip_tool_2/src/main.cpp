@@ -8,24 +8,19 @@
 #include <string>
 #include <unordered_map>
 
-// ============================================================================
-//  CLI Argument Parser  (identical interface to flip_tool for easy scripting)
-// ============================================================================
 struct Args {
     std::string testPath;
     std::string referencePath;
-    std::string outputDiffPath;  // empty = no diff image
+    std::string outputDiffPath;
 
-    float threshold = 0.95f;  // similarity required to call MATCH (0-1)
-    bool printRaw = false;    // --print-raw: also print raw mean FLIP2 error
-    bool hdr = false;         // --hdr: force HDR evaluation
-    bool ldr = false;         // --ldr: force LDR evaluation (overrides auto and --hdr)
+    float threshold = 0.95f;
+    bool printRaw = false;
+    bool hdr = false;
+    bool ldr = false;
     bool help = false;
 
-    // Pixels-per-degree override (0 = compute from monitor params)
     float ppd = 0.0f;
 
-    // Display / monitor parameters (used only when ppd == 0)
     float monitorDistance = 0.7f;
     float monitorWidth = 0.7f;
     int monitorResWidth = 3840;
@@ -112,9 +107,6 @@ static Args parseArgs(int argc, char* argv[]) {
     return args;
 }
 
-// ============================================================================
-//  main
-// ============================================================================
 int main(int argc, char* argv[]) {
     Args args;
     try {
@@ -135,9 +127,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Load images                                                        //
-    // ------------------------------------------------------------------ //
     Image testImg, refImg;
     try {
         testImg = args.hdr ? loadImageHDR(args.testPath) : loadImageAuto(args.testPath);
@@ -147,8 +136,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Resolve HDR handling.
-    // Auto-detect: scan pixels for any value > 1.0.
     const bool hasHDR = [&] {
         for (float v: testImg.pixels)
             if (v > 1.0f + 1e-4f) return true;
@@ -158,14 +145,10 @@ int main(int argc, char* argv[]) {
     }();
 
     if (args.tonemap && !hasHDR) {
-        // --tonemap on LDR images is a no-op: warn and disable.
         std::cerr << "Warning: --tonemap ignored — images contain no HDR values (all pixels <= 1.0).\n";
         args.tonemap = false;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Run FLIP2                                                          //
-    // ------------------------------------------------------------------ //
     FlipOptions opts;
     opts.ppd = args.ppd;
     opts.monitorDistance = args.monitorDistance;
@@ -184,9 +167,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------------ //
-    //  Output                                                             //
-    // ------------------------------------------------------------------ //
     std::cout.setf(std::ios::fixed);
     std::cout.precision(1);
 
@@ -201,9 +181,6 @@ int main(int argc, char* argv[]) {
     const bool isMatch = (result.similarityPercent / 100.0f) >= args.threshold;
     std::cout << "Result: " << (isMatch ? "MATCH" : "DIFFERENT") << "\n";
 
-    // ------------------------------------------------------------------ //
-    //  Optionally save diff image                                         //
-    // ------------------------------------------------------------------ //
     if (!args.outputDiffPath.empty()) {
         try {
             saveImage(args.outputDiffPath, result.errorMap);
@@ -213,6 +190,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Exit 0 = MATCH, 1 = DIFFERENT  (useful for scripting / CI)
+    // Exit 0 = MATCH, 1 = DIFFERENT
     return isMatch ? EXIT_SUCCESS : EXIT_FAILURE;
 }

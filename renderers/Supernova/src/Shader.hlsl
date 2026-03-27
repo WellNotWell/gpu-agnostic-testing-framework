@@ -8,22 +8,18 @@ RWTexture2D<float4> gOutput : register(u0);
 
 static const float PI = 3.14159265358979f;
 
-// camera
 static const float3 kCamPos    = float3(0.0f,  1.5f, -6.0f);
 static const float3 kCamTarget = float3(0.0f,  0.3f,  4.0f);
-static const float  kFovY      = 0.40f;   // ≈ 23° полуугол
+static const float  kFovY      = 0.40f;
 
-// point lights
 struct PLight { float3 pos; float3 col; float invR2; };
 static const PLight kLights[4] = {
-    // pos                             colour                        1/r²
     { float3(-2.5f, 3.0f,  0.0f), float3(4.0f, 3.5f, 2.5f), 0.25f },
     { float3( 2.5f, 3.0f,  1.5f), float3(2.5f, 3.5f, 5.0f), 0.25f },
     { float3( 0.0f, 4.0f,  4.0f), float3(5.0f, 2.0f, 2.0f), 0.20f },
     { float3( 0.0f, 5.0f, -2.0f), float3(4.0f, 4.0f, 4.5f), 0.30f },
 };
 
-// hit record (emissive non-zero only for floor)
 struct Hit
 {
     float  t;
@@ -32,7 +28,7 @@ struct Hit
     float3 albedo;
     float  roughness;
     float  metallic;
-    float3 emissive;   // raw HDR emission, float3(0,0,0) = не эмиттер
+    float3 emissive;
 };
 
 bool HitSphere(float3 ro, float3 rd, float3 cen, float r, out float tHit)
@@ -73,18 +69,15 @@ bool Intersect(float3 ro, float3 rd, out Hit hit)
     bool any = false;
     float tHit;
 
-    // floor y=0: emissive, vendor FP divergence via sin(large x) range-reduction
     if (HitPlane(ro, rd, 0.0f, tHit) && tHit < hit.t)
     {
         hit.t   = tHit;
         hit.pos = ro + tHit * rd;
         hit.N   = float3(0, 1, 0);
 
-        // sin(x * 1e5): Intel and NVIDIA use different range-reduction → divergent noise
         float noise = frac(sin(dot(rd, float3(12.9898f, 78.233f, 45.164f))
                            * 100000.0f) * 43758.5453f);
 
-        // [200, 10000] nits: both clip to white on SDR, FLIP HDR sees 50x difference
         float extremeIntensity = lerp(200.0f, 10000.0f, noise);
         hit.emissive  = float3(1.0f, 1.0f, 1.0f) * extremeIntensity;
         hit.albedo    = float3(1.0f, 1.0f, 1.0f);
@@ -93,7 +86,6 @@ bool Intersect(float3 ro, float3 rd, out Hit hit)
         any = true;
     }
 
-    // chrome sphere
     if (HitSphere(ro, rd, float3(0.0f, 0.7f, 1.0f), 0.7f, tHit) && tHit < hit.t)
     {
         hit.t         = tHit;
@@ -106,7 +98,6 @@ bool Intersect(float3 ro, float3 rd, out Hit hit)
         any = true;
     }
 
-    // gold sphere
     if (HitSphere(ro, rd, float3(-2.2f, 0.5f, 2.5f), 0.5f, tHit) && tHit < hit.t)
     {
         hit.t         = tHit;
@@ -119,7 +110,6 @@ bool Intersect(float3 ro, float3 rd, out Hit hit)
         any = true;
     }
 
-    // copper sphere
     if (HitSphere(ro, rd, float3(2.2f, 0.5f, 2.5f), 0.5f, tHit) && tHit < hit.t)
     {
         hit.t         = tHit;
@@ -135,7 +125,6 @@ bool Intersect(float3 ro, float3 rd, out Hit hit)
     return any;
 }
 
-// Cook-Torrance BRDF (GGX NDF · Smith G · Schlick F)
 float3 CookTorranceBRDF(float3 N, float3 V, float3 L,
                         float3 albedo, float roughness, float metallic)
 {
@@ -165,7 +154,6 @@ float3 CookTorranceBRDF(float3 N, float3 V, float3 L,
     return (diff + spec) * NdotL;
 }
 
-// direct lighting
 float3 DirectLighting(Hit hit, float3 V)
 {
     float3 col = float3(0, 0, 0);
@@ -188,7 +176,6 @@ float3 DirectLighting(Hit hit, float3 V)
     return col;
 }
 
-// dark sky so floor dominates
 float3 SkyColor(float3 rd)
 {
     float h = saturate(rd.y * 3.0f);
@@ -216,14 +203,13 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     {
         if (any(hit0.emissive))
         {
-            colour = hit0.emissive; // floor: raw HDR emission
+            colour = hit0.emissive;
         }
         else
         {
             float3 V0 = -rd;
             colour = DirectLighting(hit0, V0);
 
-            // one specular bounce
             if (hit0.metallic > 0.5f)
             {
                 float3 R1 = reflect(-V0, hit0.N);
@@ -249,6 +235,5 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         colour = SkyColor(rd);
     }
 
-    // no tone-mapping, no gamma — raw HDR values
     gOutput[id.xy] = float4(colour, 1.0f);
 }

@@ -1,13 +1,7 @@
 #include "D3D12Supernova.h"
 #include "tinyexr.h"
 
-// Compute shader: Supernova scene (HDR Clipping Exploit, cs_5_0).
-// No tone-mapping, no gamma, no saturate() — raw HDR float output.
 #include "CompiledShader.h"
-
-// ---------------------------------------------------------------------------
-//  D3D12Supernova
-// ---------------------------------------------------------------------------
 
 D3D12Supernova::D3D12Supernova(UINT width, UINT height, int adapterIndex, std::wstring outputPath)
         : D3D12AppBase(width, height, adapterIndex, std::move(outputPath)) {}
@@ -48,7 +42,6 @@ void D3D12Supernova::CreatePipelines() {
 }
 
 void D3D12Supernova::CreateSceneResources() {
-    // R32G32B32A32_FLOAT: 16 bytes/pixel, values unbounded
     D3D12_RESOURCE_DESC texDesc = {};
     texDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     texDesc.Width = m_width;
@@ -77,7 +70,6 @@ void D3D12Supernova::CreateSceneResources() {
     m_device->CreateUnorderedAccessView(m_outputTexture.Get(), nullptr, &uavDesc,
             m_descHeap->GetCPUDescriptorHandleForHeapStart());
 
-    // 16 bytes/pixel (4ch x float32), align to D3D12 row pitch
     UINT rowPitch =
             (m_width * 16u + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u);
     m_readbackRowPitch = rowPitch;
@@ -154,7 +146,6 @@ void D3D12Supernova::SaveOutput() {
     D3D12_RANGE readRange = { 0, m_readbackRowPitch * m_height };
     ThrowIfFailed(m_readbackBuffer->Map(0, &readRange, reinterpret_cast<void**>(&mapped)), "Map readback buffer");
 
-    // copy rows accounting for pitch padding
     std::vector<float> rgba(static_cast<size_t>(m_width) * m_height * 4);
     for (UINT row = 0; row < m_height; ++row)
         memcpy(rgba.data() + row * m_width * 4, mapped + row * m_readbackRowPitch,
@@ -165,7 +156,6 @@ void D3D12Supernova::SaveOutput() {
 
     const size_t nPix = static_cast<size_t>(m_width) * m_height;
 
-    // deinterleave RGBA → separate R/G/B planes
     std::vector<float> chanR(nPix), chanG(nPix), chanB(nPix);
     for (size_t i = 0; i < nPix; ++i) {
         chanR[i] = rgba[i * 4 + 0];
@@ -173,7 +163,6 @@ void D3D12Supernova::SaveOutput() {
         chanB[i] = rgba[i * 4 + 2];
     }
 
-    // EXR channels in alphabetical order: B, G, R
     float* imagePtrs[3] = { chanB.data(), chanG.data(), chanR.data() };
 
     EXRImage exrImg;

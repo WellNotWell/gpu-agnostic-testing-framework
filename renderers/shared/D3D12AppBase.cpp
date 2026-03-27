@@ -1,14 +1,12 @@
 #include "D3D12AppBase.h"
 #include <filesystem>
 
-// ---------------------------------------------------------------------------
 D3D12AppBase::D3D12AppBase(UINT width, UINT height, int adapterIndex, std::wstring outputPath)
         : m_width(width),
           m_height(height),
           m_adapterIndex(adapterIndex),
           m_outputPath(std::move(outputPath)) {}
 
-// ---------------------------------------------------------------------------
 D3D12AppBase::~D3D12AppBase() {
     if (m_fenceEvent) {
         WaitForGPU();
@@ -16,7 +14,6 @@ D3D12AppBase::~D3D12AppBase() {
     }
 }
 
-// ---------------------------------------------------------------------------
 void D3D12AppBase::Run() {
     CreateDevice();
     CreatePipelines();
@@ -26,17 +23,10 @@ void D3D12AppBase::Run() {
     SaveOutput();
 }
 
-// ---------------------------------------------------------------------------
-// CreateDevice — enumerate hardware adapters, select by m_adapterIndex,
-// create the D3D12 device, command queue, command allocator, command list
-// (immediately closed), fence, and fence event.
-// ---------------------------------------------------------------------------
 void D3D12AppBase::CreateDevice() {
     ComPtr<IDXGIFactory4> factory;
     ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
 
-    // Walk all hardware adapters and pick the one at m_adapterIndex (index
-    // counts only hardware adapters; WARP software adapter is skipped).
     ComPtr<IDXGIAdapter1> adapter;
     int hwIdx = 0;
     for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
@@ -76,9 +66,6 @@ void D3D12AppBase::CreateDevice() {
     if (!m_fenceEvent) ThrowIfFailed(HRESULT_FROM_WIN32(GetLastError()), "CreateEvent");
 }
 
-// ---------------------------------------------------------------------------
-// WaitForGPU — signal the next fence value and block the CPU until reached.
-// ---------------------------------------------------------------------------
 void D3D12AppBase::WaitForGPU() {
     ++m_fenceValue;
     ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValue), "Signal");
@@ -88,10 +75,7 @@ void D3D12AppBase::WaitForGPU() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// WToString — convert a wide string to a std::string.
-// ---------------------------------------------------------------------------
-/*static*/ std::string D3D12AppBase::WToString(const std::wstring& w) {
+std::string D3D12AppBase::WToString(const std::wstring& w) {
     if (w.empty()) return {};
     return std::filesystem::path(w).string();
 }

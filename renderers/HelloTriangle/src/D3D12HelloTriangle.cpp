@@ -1,8 +1,5 @@
 #include "D3D12HelloTriangle.h"
 
-// ---------------------------------------------------------------------------
-// Windowed-renderer helpers (only needed by this translation unit)
-// ---------------------------------------------------------------------------
 namespace {
 
 inline D3D12_CPU_DESCRIPTOR_HANDLE DescHandle(D3D12_CPU_DESCRIPTOR_HANDLE base, int index, UINT stride) {
@@ -46,24 +43,16 @@ inline D3D12_BLEND_DESC DefaultBlendDesc() {
 
 }  // namespace
 
-// stbi_write_png is implemented in stb_impl.cpp.
-// Forward-declare here to avoid pulling stb headers into the D3D12 translation unit.
 extern "C" int stbi_write_png(char const* filename, int x, int y, int comp, const void* data, int stride_bytes);
 
 #include "CompiledPS.h"
 #include "CompiledVS.h"
 
-// ---------------------------------------------------------------------------
-// Vertex layout
-// ---------------------------------------------------------------------------
 struct Vertex {
     float pos[3];
     float col[4];
 };
 
-// ---------------------------------------------------------------------------
-// Constructor
-// ---------------------------------------------------------------------------
 D3D12HelloTriangle::D3D12HelloTriangle(UINT width, UINT height, int adapterIndex, std::wstring outputPath)
         : D3D12AppBase(width, height, adapterIndex, std::move(outputPath)),
           m_aspectRatio(static_cast<float>(width) / static_cast<float>(height)),
@@ -72,9 +61,6 @@ D3D12HelloTriangle::D3D12HelloTriangle(UINT width, UINT height, int adapterIndex
     m_scissorRect = { 0, 0, (LONG) m_width, (LONG) m_height };
 }
 
-// ---------------------------------------------------------------------------
-// OnInit — store the window handle, then run device + pipeline setup.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::OnInit(HWND hWnd) {
     m_hWnd = hWnd;
     CreateDevice();
@@ -82,9 +68,6 @@ void D3D12HelloTriangle::OnInit(HWND hWnd) {
     CreateSceneResources();
 }
 
-// ---------------------------------------------------------------------------
-// OnRender — called every frame by the message loop.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::OnRender() {
     if (m_captureDone) return;
     Dispatch();
@@ -92,24 +75,13 @@ void D3D12HelloTriangle::OnRender() {
     if (m_captureRequested) SaveOutput();
 }
 
-// ---------------------------------------------------------------------------
-// OnDestroy
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::OnDestroy() {
     WaitForGPU();
-    // m_fenceEvent is released by the base class destructor.
 }
 
-// ---------------------------------------------------------------------------
-// CreatePipelines — swap chain, RTVs, root signature, shaders, PSO.
-// Requires m_hWnd to be set (done in OnInit before this call).
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::CreatePipelines() {
-    // ---- DXGI factory ----
     ComPtr<IDXGIFactory4> factory;
     ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
-
-    // ---- Swap chain ----
     {
         DXGI_SWAP_CHAIN_DESC1 sd = {};
         sd.BufferCount = FrameCount;
@@ -129,7 +101,6 @@ void D3D12HelloTriangle::CreatePipelines() {
         m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
     }
 
-    // ---- RTV descriptor heap ----
     {
         D3D12_DESCRIPTOR_HEAP_DESC hd = {};
         hd.NumDescriptors = FrameCount;
@@ -139,14 +110,12 @@ void D3D12HelloTriangle::CreatePipelines() {
         m_rtvDescriptorSize = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     }
 
-    // ---- RTVs ----
     for (UINT i = 0; i < FrameCount; ++i) {
         ThrowIfFailed(m_swapChain->GetBuffer(i, IID_PPV_ARGS(&m_renderTargets[i])));
         auto handle = DescHandle(m_rtvHeap->GetCPUDescriptorHandleForHeapStart(), i, m_rtvDescriptorSize);
         m_device->CreateRenderTargetView(m_renderTargets[i].Get(), nullptr, handle);
     }
 
-    // ---- Root signature (empty — no shader parameters) ----
     {
         D3D12_ROOT_SIGNATURE_DESC rsd = {};
         rsd.NumParameters = 0;
@@ -164,7 +133,6 @@ void D3D12HelloTriangle::CreatePipelines() {
                 "CreateRootSignature");
     }
 
-    // ---- Pipeline state object ----
     {
         D3D12_INPUT_ELEMENT_DESC layout[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
@@ -191,12 +159,7 @@ void D3D12HelloTriangle::CreatePipelines() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// CreateSceneResources — readback buffer + vertex buffer.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::CreateSceneResources() {
-    // ---- Readback buffer (used when --output is given) ----
-    // D3D12 requires texture row pitch to be aligned to 256 bytes.
     m_readbackRowPitch = (static_cast<UINT64>(m_width) * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &
                          ~(static_cast<UINT64>(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) - 1);
 
@@ -207,12 +170,10 @@ void D3D12HelloTriangle::CreateSceneResources() {
                           D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&m_readbackBuffer)),
             "CreateCommittedResource (readback)");
 
-    // ---- Vertex buffer: RGB triangle ----
-    // Upload heap — CPU writes directly; no command list needed.
     const Vertex verts[] = {
-        { { 0.0f, 0.25f * m_aspectRatio, 0.0f }, { 1.f, 0.f, 0.f, 1.f } },     // top   — red
-        { { 0.25f, -0.25f * m_aspectRatio, 0.0f }, { 0.f, 1.f, 0.f, 1.f } },   // right — green
-        { { -0.25f, -0.25f * m_aspectRatio, 0.0f }, { 0.f, 0.f, 1.f, 1.f } },  // left  — blue
+        { { 0.0f, 0.25f * m_aspectRatio, 0.0f }, { 1.f, 0.f, 0.f, 1.f } },
+        { { 0.25f, -0.25f * m_aspectRatio, 0.0f }, { 0.f, 1.f, 0.f, 1.f } },
+        { { -0.25f, -0.25f * m_aspectRatio, 0.0f }, { 0.f, 0.f, 1.f, 1.f } },
     };
     const UINT vbSize = sizeof(verts);
 
@@ -236,9 +197,6 @@ void D3D12HelloTriangle::CreateSceneResources() {
     m_vertexBufferView.SizeInBytes = vbSize;
 }
 
-// ---------------------------------------------------------------------------
-// Dispatch — populate, submit, and present one frame.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::Dispatch() {
     PopulateCommandList(m_captureRequested);
 
@@ -248,24 +206,16 @@ void D3D12HelloTriangle::Dispatch() {
     ThrowIfFailed(m_swapChain->Present(1, 0), "Present");
 }
 
-// ---------------------------------------------------------------------------
-// WaitForGPU — base fence synchronisation + update the swap-chain frame index.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::WaitForGPU() {
     D3D12AppBase::WaitForGPU();
     m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
 }
 
-// ---------------------------------------------------------------------------
-// SaveOutput — map readback buffer and write PNG.
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::SaveOutput() {
-    // The GPU is idle (WaitForGPU was just called), so Map is safe.
     void* raw = nullptr;
     D3D12_RANGE readRange = { 0, static_cast<SIZE_T>(m_readbackRowPitch) * m_height };
     ThrowIfFailed(m_readbackBuffer->Map(0, &readRange, &raw), "Map readback buffer");
 
-    // Remove the D3D12 row-alignment padding so pixels are tightly packed.
     std::vector<uint8_t> pixels(static_cast<size_t>(m_width) * m_height * 4);
     for (UINT y = 0; y < m_height; ++y) {
         const uint8_t* src = static_cast<const uint8_t*>(raw) + static_cast<size_t>(y) * m_readbackRowPitch;
@@ -276,7 +226,6 @@ void D3D12HelloTriangle::SaveOutput() {
     D3D12_RANGE writeRange = { 0, 0 };
     m_readbackBuffer->Unmap(0, &writeRange);
 
-    // Save as PNG using stb_image_write
     std::string path = WToString(m_outputPath);
     int ok = stbi_write_png(path.c_str(), static_cast<int>(m_width), static_cast<int>(m_height), 4, pixels.data(),
             static_cast<int>(m_width) * 4);
@@ -286,9 +235,6 @@ void D3D12HelloTriangle::SaveOutput() {
     m_captureDone = true;
 }
 
-// ---------------------------------------------------------------------------
-// PopulateCommandList
-// ---------------------------------------------------------------------------
 void D3D12HelloTriangle::PopulateCommandList(bool doCapture) {
     ThrowIfFailed(m_commandAllocator->Reset());
     ThrowIfFailed(m_commandList->Reset(m_commandAllocator.Get(), m_pipelineState.Get()));
@@ -297,18 +243,16 @@ void D3D12HelloTriangle::PopulateCommandList(bool doCapture) {
     m_commandList->RSSetViewports(1, &m_viewport);
     m_commandList->RSSetScissorRects(1, &m_scissorRect);
 
-    // 1. Transition back buffer:  PRESENT → RENDER_TARGET
     {
         auto b = TransitionBarrier(m_renderTargets[m_frameIndex].Get(), D3D12_RESOURCE_STATE_PRESENT,
                 D3D12_RESOURCE_STATE_RENDER_TARGET);
         m_commandList->ResourceBarrier(1, &b);
     }
 
-    // 2. Clear + draw
     {
         auto rtv = DescHandle(m_rtvHeap->GetCPUDescriptorHandleForHeapStart(), m_frameIndex, m_rtvDescriptorSize);
 
-        const float bgColor[] = { 0.0f, 0.2f, 0.4f, 1.0f };  // dark blue background
+        const float bgColor[] = { 0.0f, 0.2f, 0.4f, 1.0f };
         m_commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
         m_commandList->ClearRenderTargetView(rtv, bgColor, 0, nullptr);
         m_commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -317,15 +261,12 @@ void D3D12HelloTriangle::PopulateCommandList(bool doCapture) {
     }
 
     if (doCapture) {
-        // 3a. Transition: RENDER_TARGET → COPY_SOURCE  (to allow GPU readback)
         {
             auto b = TransitionBarrier(m_renderTargets[m_frameIndex].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET,
                     D3D12_RESOURCE_STATE_COPY_SOURCE);
             m_commandList->ResourceBarrier(1, &b);
         }
 
-        // 3b. Copy back-buffer pixels → readback buffer
-        //     Row pitch must match the aligned pitch used when creating the buffer.
         {
             D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp = {};
             fp.Offset = 0;
@@ -348,14 +289,12 @@ void D3D12HelloTriangle::PopulateCommandList(bool doCapture) {
             m_commandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         }
 
-        // 3c. Transition: COPY_SOURCE → PRESENT  (required for swap-chain Present)
         {
             auto b = TransitionBarrier(m_renderTargets[m_frameIndex].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
                     D3D12_RESOURCE_STATE_PRESENT);
             m_commandList->ResourceBarrier(1, &b);
         }
     } else {
-        // 3. Standard path: RENDER_TARGET → PRESENT
         auto b = TransitionBarrier(m_renderTargets[m_frameIndex].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET,
                 D3D12_RESOURCE_STATE_PRESENT);
         m_commandList->ResourceBarrier(1, &b);

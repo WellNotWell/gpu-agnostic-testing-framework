@@ -1,22 +1,16 @@
 #include "D3D12HelloTriangle.h"
 
-#include <shellapi.h>  // CommandLineToArgvW
+#include <shellapi.h>
 
-// ---------------------------------------------------------------------------
-// AppConfig — parsed from command-line arguments
-// ---------------------------------------------------------------------------
 struct AppConfig {
     UINT width = 1280;
     UINT height = 720;
-    int adapterIndex = 0;       // --adapter N
-    std::wstring outputPath;    // --output path.png  (empty = interactive)
-    bool listAdapters = false;  // --list-adapters
+    int adapterIndex = 0;
+    std::wstring outputPath;
+    bool listAdapters = false;
     bool help = false;
 };
 
-// ---------------------------------------------------------------------------
-// ParseCommandLine
-// ---------------------------------------------------------------------------
 static AppConfig ParseCommandLine() {
     AppConfig cfg;
     {
@@ -35,7 +29,6 @@ static AppConfig ParseCommandLine() {
     for (int i = 1; i < argc; ++i) {
         std::wstring arg = argv[i];
 
-        // Returns the next token (increments i) or empty string if missing.
         auto nextStr = [&]() -> std::wstring {
             if (i + 1 >= argc) return L"";
             return argv[++i];
@@ -59,9 +52,6 @@ static AppConfig ParseCommandLine() {
     return cfg;
 }
 
-// ---------------------------------------------------------------------------
-// PrintUsage
-// ---------------------------------------------------------------------------
 static void PrintUsage(const wchar_t* exe) {
     wprintf(L"Usage: %s [options]\n"
             L"\n"
@@ -80,9 +70,6 @@ static void PrintUsage(const wchar_t* exe) {
             exe);
 }
 
-// ---------------------------------------------------------------------------
-// ListAdapters — enumerate and print all hardware DXGI adapters
-// ---------------------------------------------------------------------------
 static void ListAdapters() {
     ComPtr<IDXGIFactory4> factory;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
@@ -98,7 +85,7 @@ static void ListAdapters() {
         DXGI_ADAPTER_DESC1 desc;
         adapter->GetDesc1(&desc);
 
-        if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;  // skip WARP software adapter
+        if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
 
         wprintf(L"  GPU %d: %s\n"
                 L"         VRAM: %zu MB  |  Shared: %zu MB\n",
@@ -110,9 +97,6 @@ static void ListAdapters() {
     if (idx == 0) wprintf(L"  (no hardware adapters found)\n");
 }
 
-// ---------------------------------------------------------------------------
-// Win32 window procedure
-// ---------------------------------------------------------------------------
 static D3D12HelloTriangle* g_app = nullptr;
 
 static LRESULT CALLBACK WindowProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -133,11 +117,7 @@ static LRESULT CALLBACK WindowProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lP
     return DefWindowProc(hWnd, msg, wParam, lParam);
 }
 
-// ---------------------------------------------------------------------------
-// WinMain
-// ---------------------------------------------------------------------------
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
-    // Attach to the parent console (PowerShell / cmd) so wprintf output is visible.
     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         FILE* f = nullptr;
         freopen_s(&f, "CONOUT$", "w", stdout);
@@ -146,20 +126,17 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
 
     AppConfig cfg = ParseCommandLine();
 
-    // ---- --help ----
     if (cfg.help) {
         PrintUsage(L"HelloTriangle.exe");
         return 0;
     }
 
-    // ---- --list-adapters ----
     if (cfg.listAdapters) {
         ListAdapters();
         fflush(stdout);
         return 0;
     }
 
-    // ---- Register window class ----
     WNDCLASSEX wc = {};
     wc.cbSize = sizeof(WNDCLASSEX);
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -170,8 +147,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
     wc.lpszClassName = L"D3D12HelloTriangle";
     RegisterClassEx(&wc);
 
-    // Adjust window rect to account for borders, so the client area is exactly
-    // cfg.width x cfg.height.
     RECT r = { 0, 0, (LONG) cfg.width, (LONG) cfg.height };
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
 
@@ -185,16 +160,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
         return 1;
     }
 
-    // ---- Create and initialise the renderer ----
     try {
         D3D12HelloTriangle app(cfg.width, cfg.height, cfg.adapterIndex, cfg.outputPath);
         g_app = &app;
         app.OnInit(hWnd);
 
-        // Show window only in interactive mode (not when just capturing a PNG).
         if (!headless) ShowWindow(hWnd, nCmdShow);
 
-        // ---- Message / render loop ----
         MSG msg = {};
         while (msg.message != WM_QUIT) {
             if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -203,7 +175,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
             } else {
                 app.OnRender();
 
-                // In capture mode, quit immediately after the frame is saved.
                 if (app.IsCaptureDone()) PostQuitMessage(0);
             }
         }
@@ -213,7 +184,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
         fflush(stdout);
         return static_cast<int>(msg.wParam);
     } catch (const std::exception& e) {
-        // Show error in both a message box (GUI) and the console.
         const std::string what = e.what();
         std::wstring wmsg(what.begin(), what.end());
         MessageBoxW(nullptr, wmsg.c_str(), L"HelloTriangle — Fatal Error", MB_ICONERROR | MB_OK);

@@ -2,30 +2,12 @@
 
 extern "C" int stbi_write_png(const char* filename, int x, int y, int comp, const void* data, int stride_bytes);
 
-// ---------------------------------------------------------------------------
-// HLSL — Cornell Box path tracer (compute shader, cs_5_0)
-//
-// Vendor-FP-differing operations (key for measurable FLIP error):
-//   hash21()   uses sin()  — transcendental; ±1-2 ULP differs between vendors
-//   intersect  uses sqrt() — discriminant near-zero cases resolve differently
-//   F_Schlick  uses pow()  — Fresnel: 5-th power with clamped cosTheta
-//   gamma      uses pow()  — 1/2.2 power applied to all channels per pixel
-//   normalize  uses rsqrt() (implicit) — direction vectors after each bounce
-//
-// With 8 SPP and 2 bounces these accumulate into measurable per-pixel error.
-// ---------------------------------------------------------------------------
 #include "CompiledShader.h"
-
-// ---------------------------------------------------------------------------
-// D3D12PathTracer implementation
-// ---------------------------------------------------------------------------
 
 D3D12PathTracer::D3D12PathTracer(UINT width, UINT height, int adapterIndex, std::wstring outputPath)
         : D3D12AppBase(width, height, adapterIndex, std::move(outputPath)) {}
 
-// ---------------------------------------------------------------------------
 void D3D12PathTracer::CreatePipelines() {
-    // ── Root signature: root constants (b0) + descriptor table (UAV u0) ──
     {
         D3D12_DESCRIPTOR_RANGE uavRange = {};
         uavRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
@@ -34,13 +16,11 @@ void D3D12PathTracer::CreatePipelines() {
         uavRange.OffsetInDescriptorsFromTableStart = 0;
 
         D3D12_ROOT_PARAMETER rootParams[2] = {};
-        // Param 0: root constants (width, height) at b0
         rootParams[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         rootParams[0].Constants.ShaderRegister = 0;
         rootParams[0].Constants.RegisterSpace = 0;
         rootParams[0].Constants.Num32BitValues = 2;
         rootParams[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        // Param 1: descriptor table → UAV u0
         rootParams[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         rootParams[1].DescriptorTable.NumDescriptorRanges = 1;
         rootParams[1].DescriptorTable.pDescriptorRanges = &uavRange;
@@ -65,9 +45,7 @@ void D3D12PathTracer::CreatePipelines() {
     ThrowIfFailed(m_device->CreateComputePipelineState(&psoDesc, IID_PPV_ARGS(&m_pso)), "CreateComputePipelineState");
 }
 
-// ---------------------------------------------------------------------------
 void D3D12PathTracer::CreateSceneResources() {
-    // ── UAV descriptor heap (1 slot) ──
     {
         D3D12_DESCRIPTOR_HEAP_DESC dhd = {};
         dhd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -76,7 +54,6 @@ void D3D12PathTracer::CreateSceneResources() {
         ThrowIfFailed(m_device->CreateDescriptorHeap(&dhd, IID_PPV_ARGS(&m_descHeap)), "CreateDescriptorHeap");
     }
 
-    // ── Output texture (R8G8B8A8_UNORM, UAV) ──
     {
         D3D12_RESOURCE_DESC td = {};
         td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -102,9 +79,7 @@ void D3D12PathTracer::CreateSceneResources() {
                 m_descHeap->GetCPUDescriptorHandleForHeapStart());
     }
 
-    // ── Readback buffer ──
     {
-        // Row pitch must be aligned to D3D12_TEXTURE_DATA_PITCH_ALIGNMENT (256)
         UINT rawPitch = m_width * 4;
         m_readbackRowPitch = (rawPitch + 255) & ~255u;
         UINT64 bufferSize = m_readbackRowPitch * m_height;
@@ -117,7 +92,6 @@ void D3D12PathTracer::CreateSceneResources() {
     }
 }
 
-// ---------------------------------------------------------------------------
 void D3D12PathTracer::Dispatch() {
     ThrowIfFailed(m_commandAllocator->Reset(), "CommandAllocator::Reset");
     ThrowIfFailed(m_commandList->Reset(m_commandAllocator.Get(), nullptr), "CommandList::Reset");
@@ -132,12 +106,10 @@ void D3D12PathTracer::Dispatch() {
     m_commandList->SetPipelineState(m_pso.Get());
     m_commandList->Dispatch((m_width + 7) / 8, (m_height + 7) / 8, 1);
 
-    // Transition → COPY_SOURCE
     auto barrier = TransitionBarrier(m_outputTexture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
             D3D12_RESOURCE_STATE_COPY_SOURCE);
     m_commandList->ResourceBarrier(1, &barrier);
 
-    // Copy texture → readback buffer
     D3D12_TEXTURE_COPY_LOCATION srcLoc = {};
     srcLoc.pResource = m_outputTexture.Get();
     srcLoc.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
@@ -161,19 +133,16 @@ void D3D12PathTracer::Dispatch() {
     m_commandQueue->ExecuteCommandLists(1, lists);
 }
 
-// ---------------------------------------------------------------------------
 void D3D12PathTracer::SaveOutput() {
     if (m_outputPath.empty()) return;
 
     const UINT W = m_width;
     const UINT H = m_height;
 
-    // Map readback buffer (each row is m_readbackRowPitch bytes wide)
     void* mapped = nullptr;
     D3D12_RANGE readRange = { 0, m_readbackRowPitch * H };
     ThrowIfFailed(m_readbackBuffer->Map(0, &readRange, &mapped), "Map readback");
 
-    // Pack to contiguous RGBA8 (remove row-pitch padding)
     std::vector<uint8_t> pixels(static_cast<size_t>(W) * H * 4);
     const uint8_t* src = static_cast<const uint8_t*>(mapped);
     for (UINT row = 0; row < H; ++row) std::memcpy(pixels.data() + row * W * 4, src + row * m_readbackRowPitch, W * 4);

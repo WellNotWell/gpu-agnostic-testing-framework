@@ -10,7 +10,6 @@ endif ()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# ---- Offline HLSL compilation ------------------------------------------------
 find_program(FXC_EXECUTABLE fxc DOC "DirectX shader compiler")
 if (NOT FXC_EXECUTABLE)
     message(FATAL_ERROR "fxc.exe not found — install the Windows SDK and add its bin folder to PATH")

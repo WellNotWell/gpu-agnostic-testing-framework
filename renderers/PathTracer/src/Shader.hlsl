@@ -1,4 +1,3 @@
-// ── Scene constants ─────────────────────────────────────────────────────────
 cbuffer SceneParams : register(b0)
 {
     uint gWidth;
@@ -11,9 +10,7 @@ static const float PI = 3.14159265f;
 static const int   SPP         = 8;
 static const int   MAX_BOUNCES = 2;
 
-// ── Hash / noise ─────────────────────────────────────────────────────────────
-// sin() precision differs between Intel Gen12 and NVIDIA Ampere (±1-2 ULP).
-// With SPP*bounces calls per pixel the divergence accumulates measurably.
+
 float hash21(float2 p)
 {
     p = frac(p * float2(443.8975f, 397.2973f));
@@ -29,8 +26,7 @@ float2 hash22(float2 p)
     );
 }
 
-// ── Cosine-weighted hemisphere sampling ──────────────────────────────────────
-// Uses sin/cos of phi → vendor-specific FP output → different ray directions.
+
 float3 cosineSample(float2 xi, float3 N)
 {
     float phi      = 2.0f * PI * xi.x;
@@ -47,7 +43,7 @@ float3 cosineSample(float2 xi, float3 N)
     return sinT * cos(phi) * T + sinT * sin(phi) * B + cosT * N;
 }
 
-// ── Hit record ───────────────────────────────────────────────────────────────
+
 struct HitInfo
 {
     float  t;
@@ -58,8 +54,7 @@ struct HitInfo
     float  roughness;
 };
 
-// ── Sphere intersection helper ───────────────────────────────────────────────
-// sqrt(discriminant) — near-zero discriminant handled differently per vendor.
+
 bool intersectSphere(float3 ro, float3 rd,
                      float3 center, float radius,
                      out float tHit)
@@ -77,7 +72,7 @@ bool intersectSphere(float3 ro, float3 rd,
     return true;
 }
 
-// ── Scene geometry ───────────────────────────────────────────────────────────
+
 bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
 {
     hit.t         = 1e9f;
@@ -88,8 +83,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
     hit.roughness = 1.0f;
     bool anyHit   = false;
 
-    // ── Plane helper (inline) ──
-    // Floor  y = -1
     {
         float t = (-1.0f - ro.y) / rd.y;
         if (t > 0.001f && t < hit.t) {
@@ -105,7 +98,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
             anyHit = true;
         }
     }
-    // Ceiling  y = 1
     {
         float t = (1.0f - ro.y) / rd.y;
         if (t > 0.001f && t < hit.t) {
@@ -114,7 +106,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
             hit.metallic = 0.0f; hit.roughness = 1.0f; anyHit = true;
         }
     }
-    // Back wall  z = -1.5
     {
         float t = (-1.5f - ro.z) / rd.z;
         if (t > 0.001f && t < hit.t) {
@@ -123,7 +114,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
             hit.metallic = 0.0f; hit.roughness = 1.0f; anyHit = true;
         }
     }
-    // Left wall  x = -1  (red)
     {
         float t = (-1.0f - ro.x) / rd.x;
         if (t > 0.001f && t < hit.t) {
@@ -132,7 +122,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
             hit.metallic = 0.0f; hit.roughness = 1.0f; anyHit = true;
         }
     }
-    // Right wall  x = 1  (green)
     {
         float t = (1.0f - ro.x) / rd.x;
         if (t > 0.001f && t < hit.t) {
@@ -142,7 +131,6 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
         }
     }
 
-    // Area-light sphere on ceiling
     {
         float tHit;
         if (intersectSphere(ro, rd, float3(0.0f, 0.80f, -0.55f), 0.18f, tHit) && tHit < hit.t) {
@@ -154,21 +142,19 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
         }
     }
 
-    // ── Gold metallic sphere (complex GGX specular — extra FP divergence) ──
     {
         float tHit;
         if (intersectSphere(ro, rd, float3(-0.38f, -0.60f, -0.72f), 0.38f, tHit) && tHit < hit.t) {
             hit.t        = tHit;
             hit.normal   = normalize(ro + tHit * rd - float3(-0.38f, -0.60f, -0.72f));
-            hit.albedo   = float3(1.00f, 0.76f, 0.33f);   // gold
+            hit.albedo   = float3(1.00f, 0.76f, 0.33f);
             hit.emission = 0.0f;
             hit.metallic  = 1.0f;
-            hit.roughness = 0.08f;      // near-mirror: high specular gradient → more FP noise
+            hit.roughness = 0.08f;
             anyHit = true;
         }
     }
 
-    // ── Blue diffuse sphere ──────────────────────────────────────────────────
     {
         float tHit;
         if (intersectSphere(ro, rd, float3(0.38f, -0.65f, -0.95f), 0.33f, tHit) && tHit < hit.t) {
@@ -185,8 +171,7 @@ bool intersectScene(float3 ro, float3 rd, out HitInfo hit)
     return anyHit;
 }
 
-// ── Cook-Torrance GGX BRDF ───────────────────────────────────────────────────
-// pow() and multiple divisions compound FP differences.
+
 float3 evalBRDF(float3 N, float3 V, float3 L,
                 float3 albedo, float metallic, float roughness)
 {
@@ -198,16 +183,13 @@ float3 evalBRDF(float3 N, float3 V, float3 L,
     float NdotH = max(dot(N, H), 0.0f);
     float VdotH = max(dot(V, H), 0.0f);
 
-    // GGX distribution — NdotH^2 with vendor-specific pow curve
     float a   = roughness * roughness;
     float a2  = a * a;
     float den = (NdotH * NdotH * (a2 - 1.0f) + 1.0f);
     float D   = a2 / (PI * den * den + 1e-7f);
 
-    // Schlick Fresnel — pow(x,5) precision differs per vendor
     float3 F = F0 + (1.0f - F0) * pow(max(1.0f - VdotH, 0.0f), 5.0f);
 
-    // Smith geometry
     float k  = (roughness + 1.0f) * (roughness + 1.0f) / 8.0f;
     float gV = NdotV / (NdotV * (1.0f - k) + k);
     float gL = NdotL / (NdotL * (1.0f - k) + k);
@@ -219,7 +201,6 @@ float3 evalBRDF(float3 N, float3 V, float3 L,
     return (kD * albedo / PI + spec) * NdotL;
 }
 
-// ── Main compute shader ──────────────────────────────────────────────────────
 [numthreads(8, 8, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
@@ -234,13 +215,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     [loop]
     for (int s = 0; s < SPP; s++)
     {
-        // Seed uses pixel + sample — passes through sin() in hash21 → vendor FP
         float2 seed = float2(
             (float)id.x * 0.00713f + (float)s * 0.37291f + 3.14159f,
             (float)id.y * 0.00517f + (float)s * 0.19873f + 2.71828f
         );
 
-        // Anti-aliased pixel direction
         float2 jitter = hash22(seed) - 0.5f;
         float2 uv = float2(
             (id.x + jitter.x) / (float)gWidth  * 2.0f - 1.0f,
@@ -260,7 +239,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             HitInfo hit;
             if (!intersectScene(rayOri, rayDir, hit))
             {
-                // Sky gradient
                 float sky = 0.5f * (rayDir.y + 1.0f);
                 sampleColor += throughput * lerp(
                     float3(1.0f, 1.0f, 1.0f),
@@ -271,7 +249,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             sampleColor += throughput * hit.emission;
             if (any(hit.emission > 0.0f)) break;
 
-            // New seed for this bounce (involves hit.t — a vendor-specific float)
             float2 bseed = float2(
                 seed.x + bounce * 0.317f + hit.t * 0.00137f,
                 seed.y + bounce * 0.519f + hit.t * 0.00179f
@@ -284,7 +261,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
             if (hit.metallic > 0.5f)
             {
-                // GGX importance-sampled reflected direction
                 float3 reflected = reflect(rayDir, N);
                 float3 offset    = cosineSample(xi, N) * hit.roughness;
                 newDir = normalize(reflected + offset);
@@ -293,7 +269,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             }
             else
             {
-                // Cosine-weighted diffuse
                 newDir     = cosineSample(xi, N);
                 throughput *= hit.albedo;
             }
@@ -307,7 +282,6 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
     color /= (float)SPP;
 
-    // Reinhard tone-map then gamma — pow(x, 1/2.2) differs ±1 ULP per vendor
     color  = color / (color + 1.0f);
     color  = pow(max(color, 0.0f), 1.0f / 2.2f);
 

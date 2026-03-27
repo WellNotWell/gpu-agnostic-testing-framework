@@ -6,11 +6,6 @@
 #include <stdexcept>
 #include <string>
 
-// NVIDIA FLIP official single-header implementation.
-// Source: https://github.com/NVlabs/flip  (src/cpp/FLIP.h)
-// CPU-only: no CUDA headers, all GPU paths compile out automatically.
-// Note: included via nvidia_FLIP_impl.h to avoid Windows case-insensitive
-// filename collision between our flip.h / flip_api.h and NVIDIA's FLIP.h.
 #define _USE_MATH_DEFINES
 #include "nvidia_FLIP_impl.h"
 #include <math.h>
@@ -35,7 +30,6 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     const int W = test.width;
     const int H = test.height;
 
-    // 1. Fill FLIP images (alpha channel is dropped).
     FLIP::image<FLIP::color3> refImg(W, H);
     FLIP::image<FLIP::color3> tstImg(W, H);
     for (int y = 0; y < H; ++y)
@@ -44,13 +38,9 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
             tstImg.set(x, y, FLIP::color3(test.at(x, y, 0), test.at(x, y, 1), test.at(x, y, 2)));
         }
 
-    // 2. Decide LDR vs HDR path.
-    //    opts.ldr = true  → force LDR (highest priority, overrides hdr and auto)
-    //    opts.hdr = true  → force HDR (exposure-sweep)
-    //    otherwise → AUTO: use HDR iff any pixel value exceeds 1.0
     bool useHDR = false;
     if (opts.ldr) {
-        useHDR = false;  // forced LDR — ignore pixel values and --hdr
+        useHDR = false;
     } else if (opts.hdr) {
         useHDR = true;
     } else {
@@ -60,23 +50,18 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
             if (reference.pixels[i] > 1.0f + 1e-4f) useHDR = true;
     }
 
-    // 3. LDR path: convert sRGB -> linear RGB (as the official FLIP tool does).
-    //    HDR path: inputs are already linear float — skip sRGB conversion.
     if (!useHDR) {
         refImg.sRGBToLinearRGB();
         tstImg.sRGBToLinearRGB();
     }
 
-    // 4. FLIP parameters.
     FLIP::Parameters params;
     params.PPD =
             (opts.ppd > 0.0f) ? opts.ppd : monitorToPPD(opts.monitorDistance, opts.monitorWidth, opts.monitorResWidth);
 
-    // 5. Run FLIP. HDR path uses exposure-sweep comparison.
     FLIP::image<float> errorMap(W, H, 0.0f);
     FLIP::evaluate(refImg, tstImg, useHDR, params, errorMap);
 
-    // 6. Compute mean error from the per-pixel map.
     double sum = 0.0;
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) sum += errorMap.get(x, y);
@@ -85,7 +70,6 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     result.meanError = static_cast<float>(sum / static_cast<double>(W * H));
     result.similarityPercent = (1.0f - result.meanError) * 100.0f;
 
-    // 6. Colorised error map (only when --output-diff was specified).
     if (opts.computeErrorMap) {
         result.errorMap.width = W;
         result.errorMap.height = H;
