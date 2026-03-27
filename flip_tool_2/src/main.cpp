@@ -29,6 +29,9 @@ struct Args {
     float monitorDistance = 0.7f;
     float monitorWidth = 0.7f;
     int monitorResWidth = 3840;
+
+    // Tone-mapping pre-process for HDR images
+    bool tonemap = false;
 };
 
 static void printUsage(const char* argv0) {
@@ -50,6 +53,8 @@ static void printUsage(const char* argv0) {
                  "  --monitor-distance <m>  Viewer distance in metres (default: 0.7)\n"
                  "  --monitor-width    <m>  Display physical width in metres (default: 0.7)\n"
                  "  --monitor-res-w  <px>   Display horizontal resolution (default: 3840)\n"
+                 "  --tonemap               Apply ACES filmic tone-mapping before FLIP\n"
+                 "                          (default: off; only valid for HDR images)\n"
                  "  --help                Show this help\n"
                  "\n"
                  "Example:\n"
@@ -88,6 +93,7 @@ static Args parseArgs(int argc, char* argv[]) {
         { "--monitor-distance", [&] { args.monitorDistance = std::stof(nextArg("--monitor-distance")); } },
         { "--monitor-width", [&] { args.monitorWidth = std::stof(nextArg("--monitor-width")); } },
         { "--monitor-res-w", [&] { args.monitorResWidth = std::stoi(nextArg("--monitor-res-w")); } },
+        { "--tonemap", [&] { args.tonemap = true; } },
         { "--threshold",
                 [&] {
                     args.threshold = std::stof(nextArg("--threshold"));
@@ -141,6 +147,22 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
+    // Resolve HDR handling.
+    // Auto-detect: scan pixels for any value > 1.0.
+    const bool hasHDR = [&] {
+        for (float v: testImg.pixels)
+            if (v > 1.0f + 1e-4f) return true;
+        for (float v: refImg.pixels)
+            if (v > 1.0f + 1e-4f) return true;
+        return false;
+    }();
+
+    if (args.tonemap && !hasHDR) {
+        // --tonemap on LDR images is a no-op: warn and disable.
+        std::cerr << "Warning: --tonemap ignored — images contain no HDR values (all pixels <= 1.0).\n";
+        args.tonemap = false;
+    }
+
     // ------------------------------------------------------------------ //
     //  Run FLIP2                                                          //
     // ------------------------------------------------------------------ //
@@ -152,6 +174,7 @@ int main(int argc, char* argv[]) {
     opts.computeErrorMap = !args.outputDiffPath.empty();
     opts.hdr = args.hdr;
     opts.ldr = args.ldr;
+    opts.tonemap = args.tonemap;
 
     FlipResult result;
     try {

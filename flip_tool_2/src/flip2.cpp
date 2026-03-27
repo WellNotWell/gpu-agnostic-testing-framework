@@ -18,6 +18,27 @@ static float monitorToPPD(float distance, float physWidth, int resWidth) {
     return FLIP::calculatePPD(distance, static_cast<float>(resWidth), physWidth);
 }
 
+// ---- Tone-mapping (ACES filmic, Narkowicz 2015) ----------------------------
+// https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
+
+static float acesTonemap(float x) {
+    const float a = 2.51f, b = 0.03f, c = 2.43f, d = 0.59f, e = 0.14f;
+    return std::max(0.0f, std::min(1.0f, (x * (a * x + b)) / (x * (c * x + d) + e)));
+}
+
+// Apply ACES tone-mapping to a FLIP image buffer in-place
+static void applyTonemap(FLIP::image<FLIP::color3>& img, int W, int H) {
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            FLIP::color3 c = img.get(x, y);
+            c.r = acesTonemap(c.r);
+            c.g = acesTonemap(c.g);
+            c.b = acesTonemap(c.b);
+            img.set(x, y, c);
+        }
+    }
+}
+
 static void jetColor(float t, float& r, float& g, float& b) {
     t = std::max(0.0f, std::min(1.0f, t));
     r = std::min(1.0f, std::max(0.0f, 1.5f - std::abs(4.0f * t - 3.0f)));
@@ -43,12 +64,25 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
             tstImg.set(x, y, FLIP::color3(test.at(x, y, 0), test.at(x, y, 1), test.at(x, y, 2)));
         }
 
-    // 2. Decide LDR vs HDR path.
-    //    opts.ldr = true  -> force LDR (highest priority)
+    // 2. Apply tone-mapping if requested.
+    //    Tone-mapping converts linear HDR floats to SDR [0,1] so FLIP
+    //    compares the perceptual result a viewer sees on an SDR display
+    //    rather than raw floating-point values.
+    //    After tone-mapping the images are in linear SDR — the LDR FLIP
+    //    path is used and the sRGB-to-linear conversion is skipped.
+    const bool tonemapped = opts.tonemap;
+    if (tonemapped) {
+        applyTonemap(refImg, W, H);
+        applyTonemap(tstImg, W, H);
+    }
+
+    // 3. Decide LDR vs HDR path.
+    //    Tone-mapped images are always treated as LDR (highest priority).
+    //    opts.ldr = true  -> force LDR
     //    opts.hdr = true  -> force HDR (exposure-sweep)
     //    otherwise -> AUTO: use HDR iff any pixel value exceeds 1.0
     bool useHDR = false;
-    if (opts.ldr) {
+    if (tonemapped || opts.ldr) {
         useHDR = false;
     } else if (opts.hdr) {
         useHDR = true;
@@ -59,25 +93,26 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
             if (reference.pixels[i] > 1.0f + 1e-4f) useHDR = true;
     }
 
-    // 3. LDR path: convert sRGB -> linear RGB (as the official FLIP tool does).
+    // 4. LDR path: convert sRGB -> linear RGB (as the official FLIP tool does).
     //    HDR path: inputs are already linear float — skip sRGB conversion.
-    if (!useHDR) {
+    //    Tone-mapped path: values are already linear SDR — also skip conversion.
+    if (!useHDR && !tonemapped) {
         refImg.sRGBToLinearRGB();
         tstImg.sRGBToLinearRGB();
     }
 
-    // 4. FLIP parameters.
+    // 5. FLIP parameters.
     FLIP::Parameters params;
     params.PPD =
             (opts.ppd > 0.0f) ? opts.ppd : monitorToPPD(opts.monitorDistance, opts.monitorWidth, opts.monitorResWidth);
 
-    // 5. Run FLIP_2 evaluation.
+    // 6. Run FLIP_2 evaluation.
     // Signature in FLIP_2.h (overload 3):
     //   FLIP::evaluate(refImg, testImg, useHDR, params, errorMap)
     FLIP::image<float> errorMap(W, H, 0.0f);
     FLIP::evaluate(refImg, tstImg, useHDR, params, errorMap);
 
-    // 6. Compute mean error from the per-pixel map.
+    // 7. Compute mean error from the per-pixel map.
     double sum = 0.0;
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) sum += errorMap.get(x, y);
@@ -86,7 +121,7 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     result.meanError = static_cast<float>(sum / static_cast<double>(W * H));
     result.similarityPercent = (1.0f - result.meanError) * 100.0f;
 
-    // 7. Colourised error map (only when --output-diff was specified).
+    // 8. Colourised error map (only when --output-diff was specified).
     if (opts.computeErrorMap) {
         result.errorMap.width = W;
         result.errorMap.height = H;

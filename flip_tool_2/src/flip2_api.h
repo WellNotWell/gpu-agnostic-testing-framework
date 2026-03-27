@@ -43,6 +43,12 @@ struct FlipOptions {
     // Force LDR evaluation regardless of pixel values or hdr flag.
     // Takes precedence over hdr and auto-detection.
     bool ldr = false;
+
+    // Tone-mapping pre-process: apply ACES filmic tone-mapping to convert
+    // HDR linear values to SDR [0,1] before running FLIP, so the comparison
+    // reflects what a user sees on a standard SDR display.
+    // When true the LDR FLIP path is always used after tone-mapping.
+    bool tonemap = false;
 };
 
 // Compute FLIP2 difference between two sRGB (LDR) or linear (HDR) images of equal dimensions.
