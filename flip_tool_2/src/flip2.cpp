@@ -85,6 +85,37 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     FLIP::image<float> errorMap(W, H, 0.0f);
     FLIP::evaluate(refImg, tstImg, useHDR, params, errorMap);
 
+    {
+        std::vector<float> luminance(W * H);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                FLIP::color3 c = refImg.get(x, y);
+                luminance[y * W + x] = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+            }
+
+        auto getLum = [&](int x, int y) -> float {
+            x = std::max(0, std::min(W - 1, x));
+            y = std::max(0, std::min(H - 1, y));
+            return luminance[y * W + x];
+        };
+
+        for (int y = 0; y < H; ++y) {
+            for (int x = 0; x < W; ++x) {
+                float p00 = getLum(x - 1, y - 1), p10 = getLum(x, y - 1), p20 = getLum(x + 1, y - 1);
+                float p01 = getLum(x - 1, y), p11 = getLum(x, y), p21 = getLum(x + 1, y);
+                float p02 = getLum(x - 1, y + 1), p12 = getLum(x, y + 1), p22 = getLum(x + 1, y + 1);
+
+                float gx = (p20 + 2.0f * p21 + p22) - (p00 + 2.0f * p01 + p02);
+                float gy = (p02 + 2.0f * p12 + p22) - (p00 + 2.0f * p10 + p20);
+                float sobelMag = std::sqrt(gx * gx + gy * gy);
+
+                float weberContrast = sobelMag / (p11 + 0.05f);
+                float maskVal = std::max(0.0f, std::min(0.85f, weberContrast));
+                errorMap.set(x, y, errorMap.get(x, y) * (1.0f - maskVal));
+            }
+        }
+    }
+
     double sum = 0.0;
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) sum += errorMap.get(x, y);

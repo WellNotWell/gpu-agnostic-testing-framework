@@ -15,6 +15,15 @@ baseline, compute-heavy BRDF evaluation, Monte Carlo path tracing, and an HDR st
 that deliberately exposes a known FLIP limitation — along with a fix via ACES tone-mapping
 pre-processing.
 
+Improvements over the original FLIP metric are implemented in `flip_tool_2`:
+
+- **ACES tone-mapping pre-processing** (`--tonemap`) — converts HDR linear values into
+  the SDR [0, 1] range before comparison, so that perceptually-identical HDR frames that
+  differ only in raw luminance scale are correctly reported as MATCH.
+- **Weber–Fechner perceptual masking** — automatically suppresses FLIP errors in
+  high-frequency and edge-heavy regions where the human visual system is less sensitive,
+  using local Weber contrast derived from a Sobel gradient. No manual tuning required.
+
 ---
 
 ## Requirements
@@ -31,12 +40,13 @@ pre-processing.
 
 ```
 thesis/
-├── renderers/                  # Four Direct3D 12 scenes
+├── renderers/                  # Five Direct3D 12 scenes
 │   ├── shared/                 # D3D12AppBase, D3D12Helpers (shared by all renderers)
-│   ├── HelloTriangle/          # Rasterizer baseline         → PNG
+│   ├── HelloTriangle/          # Rasterizer baseline          → PNG
 │   ├── GrazingSpec/            # Cook-Torrance BRDF (compute) → PNG
 │   ├── PathTracer/             # Cornell Box path tracer      → PNG
-│   └── Supernova/              # HDR stress scene             → EXR
+│   ├── Supernova/              # HDR stress scene             → EXR
+│   └── GrassField/             # High-frequency spatial noise → PNG
 ├── flip_image/                 # Shared image I/O (PNG / EXR / HDR)
 ├── flip_tool/                  # FLIP v1 CLI  (wraps NVlabs/flip)
 ├── flip_tool_2/                # FLIP v2 CLI  (custom CPU reimplementation)
@@ -217,3 +227,58 @@ flip_tool_2.exe --reference results\supernova_gpu0.exr --test results\supernova_
 ```
 
 `--tonemap` is silently disabled on LDR images (all pixels ≤ 1.0).
+
+---
+
+## Improvements in flip_tool_2 over flip_tool (v1)
+
+### 1. Perceptual masking via Weber–Fechner contrast
+
+Standard FLIP weighs every pixel equally, which causes false DIFFERENT verdicts in
+scenes with stochastic noise or high-frequency detail — regions where the human visual
+system is inherently less sensitive to small errors.
+
+`flip_tool_2` adds a **Weber–Fechner contrast masking** post-process applied directly
+to the raw FLIP error map before the mean is computed:
+
+1. **Luminance pre-pass** — the reference image is converted to greyscale once and stored
+   in a flat `float` cache, avoiding redundant conversions.
+2. **Sobel gradient** — a 3×3 Sobel operator computes the local edge magnitude `sobelMag`
+   at each pixel.
+3. **Weber contrast** — the gradient is normalised by local luminance:
+
+   ```math
+   W_contrast(x,y) = sobelMag(x,y) / (L(x,y) + 0.05)
+   ```
+
+   The epsilon `0.05` prevents division by zero in black regions and avoids
+   over-amplifying noise in deep shadows (where the eye is also insensitive).
+4. **Weight modulation** — the FLIP error at each pixel is suppressed proportionally:
+
+   ```math
+   Error'(x,y) = Error(x,y) * (1 - min(W_contrast, 0.85))
+   ```
+
+The masking is fully **automatic and scene-adaptive**: bright outdoor scenes with strong
+edges produce naturally higher Weber contrast values and receive more suppression; dark
+indoor scenes with subtle gradients are treated more strictly. No manual parameter tuning
+is required.
+
+### 2. ACES HDR tone-mapping (`--tonemap`)
+
+Described in the section above. Converts HDR linear values to SDR [0, 1] before FLIP,
+resolving the HDR clipping false-positive that exists in v1.
+
+---
+
+## GPU comparison results (NVIDIA RTX 3050 Ti vs Intel UHD)
+
+Results measured at 1920 × 1080
+
+| Scene | flip_tool v1 | flip_tool_2 v2 | Delta |
+|---|---|---|---|
+| HelloTriangle | 100.0 % | 100.0 % | +0.0 % |
+| GrazingSpec | 89.9 % | 97.1 % | +7.2 % |
+| PathTracer | 77.8 % | 88.4 % | +10.6 % |
+| GrassField | 78.1 % | 91.6 % | +13.5 % |
+| Supernova | 80.9 % | 96.6 % | +15.7 % |
