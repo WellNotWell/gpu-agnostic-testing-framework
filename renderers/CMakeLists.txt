@@ -29,6 +29,7 @@ target_include_directories(tinyexr_lib PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/tinyexr")
 
 # ── Renderers ─────────────────────────────────────────────────────────────────
+add_subdirectory(GrassField)
 add_subdirectory(GrazingSpec)
 add_subdirectory(HelloTriangle)
 add_subdirectory(PathTracer)

@@ -65,6 +65,7 @@ $Scenes = @(
     [pscustomobject]@{ Name = "grazingspec";   Exe = "GrazingSpec.exe";   Ext = "png" }
     [pscustomobject]@{ Name = "pathtracer";    Exe = "PathTracer.exe";    Ext = "png" }
     [pscustomobject]@{ Name = "supernova";     Exe = "Supernova.exe";     Ext = "exr" }
+    [pscustomobject]@{ Name = "grassfield";    Exe = "GrassField.exe";    Ext = "png" }
 )
 
 if ($FlipVersion -eq 1) {
