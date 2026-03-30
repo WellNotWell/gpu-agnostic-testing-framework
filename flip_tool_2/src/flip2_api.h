@@ -3,6 +3,14 @@
 #include "image.h"
 #include <string>
 
+
+enum class DecisionMode {
+    OR,          // Match if AT LEAST ONE criterion is met (Default)
+    AND,         // Match if BOTH criteria are met
+    SIMILARITY,  // Evaluate ONLY using the classic similarity threshold
+    ANOMALY      // Evaluate ONLY using the statistical anomaly percentage
+};
+
 struct FlipResult {
     // Per-pixel FLIP2 error heatmap
     Image errorMap;
@@ -12,6 +20,12 @@ struct FlipResult {
 
     // Similarity
     float similarityPercent = 0.0f;
+
+    // --- (3-Sigma) ---
+    float stdDev = 0.0f;
+    float autoPixelThreshold = 0.0f;
+    int failedPixelCount = 0;
+    float failedPixelsPercent = 0.0f;
 };
 
 struct FlipOptions {

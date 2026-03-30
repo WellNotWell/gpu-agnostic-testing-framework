@@ -1,14 +1,11 @@
 #include "flip2_api.h"
 
-#include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
 #include <string>
 
-#define _USE_MATH_DEFINES
 #include "FLIP_2.h"
-#include <math.h>
 
 static float monitorToPPD(float distance, float physWidth, int resWidth) {
     return FLIP::calculatePPD(distance, static_cast<float>(resWidth), physWidth);
@@ -116,13 +113,39 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
         }
     }
 
+    float* errData = errorMap.getHostData();
+    const int numPixels = W * H;
+
     double sum = 0.0;
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x) sum += errorMap.get(x, y);
+    double sumSq = 0.0;
+
+    for (int i = 0; i < numPixels; ++i) {
+        float val = errData[i];
+        sum += val;
+        sumSq += static_cast<double>(val) * val;
+    }
+
+    auto meanError = static_cast<float>(sum / numPixels);
+
+    auto variance = static_cast<float>((sumSq / numPixels) - (static_cast<double>(meanError) * meanError));
+    float stdDev = std::sqrt(std::max(0.0f, variance));
+
+    float autoPixelThreshold = std::max(0.05f, meanError + 3.0f * stdDev);
+
+    int failedPixelCount = 0;
+    for (int i = 0; i < numPixels; ++i) {
+        if (errData[i] > autoPixelThreshold) {
+            failedPixelCount++;
+        }
+    }
 
     FlipResult result;
-    result.meanError = static_cast<float>(sum / static_cast<double>(W * H));
+    result.meanError = meanError;
     result.similarityPercent = (1.0f - result.meanError) * 100.0f;
+    result.stdDev = stdDev;
+    result.autoPixelThreshold = autoPixelThreshold;
+    result.failedPixelCount = failedPixelCount;
+    result.failedPixelsPercent = (static_cast<float>(failedPixelCount) / static_cast<float>(numPixels)) * 100.0f;
 
     if (opts.computeErrorMap) {
         result.errorMap.width = W;

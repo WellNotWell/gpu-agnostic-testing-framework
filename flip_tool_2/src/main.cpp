@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -14,6 +15,9 @@ struct Args {
     std::string outputDiffPath;
 
     float threshold = 0.95f;
+    float maxAnomalies = 3.0f;
+    DecisionMode decisionMode = DecisionMode::OR;
+
     bool printRaw = false;
     bool hdr = false;
     bool ldr = false;
@@ -37,27 +41,18 @@ static void printUsage(const char* argv0) {
                  "  --test      <path>    Path to test image (PNG, BMP, TGA, EXR, or HDR)\n"
                  "  --reference <path>    Path to reference image (PNG, BMP, TGA, EXR, or HDR)\n"
                  "\n"
+                 "Decision Options:\n"
+                 "  --decision-mode <mode>  Logic for MATCH. Modes: OR (default), AND, SIMILARITY, ANOMALY\n"
+                 "  --threshold <value>     Similarity threshold in [0,1] (default: 0.95)\n"
+                 "  --max-anomalies <%>     Max allowed statistical anomalies in % (default: 3.0)\n"
+                 "\n"
                  "Options:\n"
-                 "  --threshold <value>   Similarity threshold in [0,1] for MATCH decision\n"
-                 "                        (default: 0.95, i.e. 95%)\n"
                  "  --output-diff <path>  Save FLIP2 error heatmap to this PNG file\n"
                  "  --print-raw           Also print mean FLIP2 error value in [0,1]\n"
                  "  --hdr                 Force HDR evaluation (exposure-sweep comparison)\n"
-                 "  --ldr                 Force LDR evaluation (overrides --hdr and auto)\n"
-                 "  --ppd <value>         Pixels per degree (default: auto from monitor params)\n"
-                 "  --monitor-distance <m>  Viewer distance in metres (default: 0.7)\n"
-                 "  --monitor-width    <m>  Display physical width in metres (default: 0.7)\n"
-                 "  --monitor-res-w  <px>   Display horizontal resolution (default: 3840)\n"
-                 "  --tonemap               Apply ACES filmic tone-mapping before FLIP\n"
-                 "                          (default: off; only valid for HDR images)\n"
-                 "  --help                Show this help\n"
-                 "\n"
-                 "Example:\n"
-                 "  flip_tool_2 --test test.png --reference ref.png --threshold 0.95\n"
-                 "\n"
-                 "Output:\n"
-                 "  Similarity: 96.3%\n"
-                 "  Result: MATCH\n";
+                 "  --ldr                 Force LDR evaluation\n"
+                 "  --tonemap             Apply ACES filmic tone-mapping before FLIP\n"
+                 "  --help                Show this help\n";
 }
 
 static Args parseArgs(int argc, char* argv[]) {
@@ -95,6 +90,26 @@ static Args parseArgs(int argc, char* argv[]) {
                     if (args.threshold < 0.0f || args.threshold > 1.0f)
                         throw std::runtime_error("--threshold must be in [0.0, 1.0]");
                 } },
+        { "--max-anomalies",
+                [&] {
+                    args.maxAnomalies = std::stof(nextArg("--max-anomalies"));
+                    if (args.maxAnomalies < 0.0f || args.maxAnomalies > 100.0f) {
+                        throw std::runtime_error("--max-anomalies must be a percentage between 0.0 and 100.0");
+                    }
+                } },
+        { "--decision-mode",
+                [&] {
+                    std::string mode = nextArg("--decision-mode");
+                    if (mode == "OR") args.decisionMode = DecisionMode::OR;
+                    else if (mode == "AND")
+                        args.decisionMode = DecisionMode::AND;
+                    else if (mode == "SIMILARITY")
+                        args.decisionMode = DecisionMode::SIMILARITY;
+                    else if (mode == "ANOMALY")
+                        args.decisionMode = DecisionMode::ANOMALY;
+                    else
+                        throw std::runtime_error("Invalid decision mode. Use: OR, AND, SIMILARITY, ANOMALY");
+                } },
     };
 
     for (i = 1; i < argc; ++i) {
@@ -119,6 +134,28 @@ int main(int argc, char* argv[]) {
     if (args.help) {
         printUsage(argv[0]);
         return EXIT_SUCCESS;
+    }
+
+    bool hasThresh = false, hasAnom = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--threshold") hasThresh = true;
+        if (std::string(argv[i]) == "--max-anomalies") hasAnom = true;
+    }
+
+    if (args.decisionMode == DecisionMode::OR || args.decisionMode == DecisionMode::AND) {
+        if (!hasThresh && !hasAnom) {
+            std::cout << "[Info] Using default parameters for combined mode (Threshold: 0.95, Anomalies: 3.0%).\n";
+        } else if (!hasThresh) {
+            std::cerr << "[Warning] You provided --max-anomalies but forgot --threshold. Using default (0.95).\n";
+        } else if (!hasAnom) {
+            std::cerr << "[Warning] You provided --threshold but forgot --max-anomalies. Using default (3.0).\n";
+        }
+    } else if (args.decisionMode == DecisionMode::SIMILARITY) {
+        if (hasAnom) std::cerr << "[Warning] --max-anomalies is ignored in SIMILARITY mode.\n";
+        if (!hasThresh) std::cout << "[Info] Using default --threshold 0.95.\n";
+    } else if (args.decisionMode == DecisionMode::ANOMALY) {
+        if (hasThresh) std::cerr << "[Warning] --threshold is ignored in ANOMALY mode.\n";
+        if (!hasAnom) std::cout << "[Info] Using default --max-anomalies 3.0.\n";
     }
 
     if (args.testPath.empty() || args.referencePath.empty()) {
@@ -178,8 +215,51 @@ int main(int argc, char* argv[]) {
         std::cout.precision(1);
     }
 
-    const bool isMatch = (result.similarityPercent / 100.0f) >= args.threshold;
-    std::cout << "Result: " << (isMatch ? "MATCH" : "DIFFERENT") << "\n";
+    std::cout << "--- Statistical Outlier Analysis ---\n";
+    std::cout << "  Std Deviation (Noise level):  " << result.stdDev << "\n";
+    std::cout << "  Auto Anomaly Threshold:       > " << result.autoPixelThreshold << "\n";
+    std::cout << "  Anomalous Pixels Detected:    " << result.failedPixelsPercent << "% (" << result.failedPixelCount
+              << " px)\n";
+    std::cout << "------------------------------------\n";
+
+    bool passBySimilarity = (result.similarityPercent / 100.0f) >= args.threshold;
+    bool passByAnomalies = (result.failedPixelsPercent <= args.maxAnomalies);
+    bool isMatch = false;
+    std::string matchReason;
+
+    auto fmt = [](float v) {
+        std::stringstream ss;
+        ss << v;
+        return ss.str();
+    };
+
+    switch (args.decisionMode) {
+        case DecisionMode::OR:
+            isMatch = passBySimilarity || passByAnomalies;
+            if (isMatch)
+                matchReason = passBySimilarity ? "(Similarity >= " + fmt(args.threshold * 100.0f) + "%)"
+                                               : "(Anomalies <= " + fmt(args.maxAnomalies) + "%)";
+            break;
+        case DecisionMode::AND:
+            isMatch = passBySimilarity && passByAnomalies;
+            if (isMatch) matchReason = "(Passed BOTH criteria)";
+            break;
+        case DecisionMode::SIMILARITY:
+            isMatch = passBySimilarity;
+            if (isMatch) matchReason = "(Strict Similarity Mode)";
+            break;
+        case DecisionMode::ANOMALY:
+            isMatch = passByAnomalies;
+            if (isMatch) matchReason = "(Strict Anomaly Mode)";
+            break;
+    }
+
+    std::cout << "Result: " << (isMatch ? "MATCH" : "DIFFERENT");
+    if (isMatch) {
+        std::cout << " " << matchReason << "\n";
+    } else {
+        std::cout << " (Failed criteria for selected mode)\n";
+    }
 
     if (!args.outputDiffPath.empty()) {
         try {
