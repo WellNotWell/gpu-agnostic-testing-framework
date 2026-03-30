@@ -101,13 +101,13 @@ powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1
 
 **Parameters:**
 
-| Flag | Default | Description |
-|---|---|---|
-| `-BinDir <path>` | `cmake-build-release\bin` | Directory containing the built executables |
-| `-AdapterCount <N>` | `2` | Number of GPUs to render on (indices 0 … N-1) |
-| `-Width <px>` | `1920` | Render width |
-| `-Height <px>` | `1080` | Render height |
-| `-FlipVersion <1\|2>` | `2` | Which FLIP tool to use for comparisons |
+| Flag                | Default                   | Description                                   |
+|---------------------|---------------------------|-----------------------------------------------|
+| `-BinDir <path>`    | `cmake-build-release\bin` | Directory containing the built executables    |
+| `-AdapterCount <N>` | `2`                       | Number of GPUs to render on (indices 0 … N-1) |
+| `-Width <px>`       | `1920`                    | Render width                                  |
+| `-Height <px>`      | `1080`                    | Render height                                 |
+| `-FlipVersion <1\   | 2>`                       | `2`                                           | Which FLIP tool to use for comparisons |
 
 **Examples:**
 
@@ -154,22 +154,22 @@ Supernova.exe     --adapter 0 --output results\sn_gpu0.exr
 
 To run `render_all.ps1` directly from CLion:
 
-| Field | Value |
-|---|---|
-| **Executable** | `powershell.exe` |
+| Field                 | Value                                                                                    |
+|-----------------------|------------------------------------------------------------------------------------------|
+| **Executable**        | `powershell.exe`                                                                         |
 | **Program arguments** | `-ExecutionPolicy Bypass -File "$ProjectFileDir$\scripts\render_all.ps1" -FlipVersion 2` |
-| **Working directory** | `$ProjectFileDir$` |
+| **Working directory** | `$ProjectFileDir$`                                                                       |
 
 > **Working directory must be set to `$ProjectFileDir$`** (project root).
 > Without it, relative paths such as `results/` will not resolve correctly.
 
 To run a single renderer:
 
-| Field | Value |
-|---|---|
-| **Executable** | `cmake-build-release\bin\Supernova.exe` |
+| Field                 | Value                                                                |
+|-----------------------|----------------------------------------------------------------------|
+| **Executable**        | `cmake-build-release\bin\Supernova.exe`                              |
 | **Program arguments** | `--adapter 0 --output "$ProjectFileDir$\results\supernova_gpu0.exr"` |
-| **Working directory** | `$ProjectFileDir$` |
+| **Working directory** | `$ProjectFileDir$`                                                   |
 
 ---
 
@@ -199,13 +199,15 @@ flip_tool.exe --test <path> --reference <path> [options]
 
 ### flip_tool_2 (v2)
 
-Custom CPU-only reimplementation. Identical interface, plus one extra flag:
+Custom CPU-only reimplementation. Identical interface, plus advanced decision criteria and tone-mapping flags:
 
 ```
 flip_tool_2.exe --test <path> --reference <path> [options]
 
   (all flags from v1, plus:)
   --tonemap                Apply ACES filmic tone-mapping before FLIP
+  --decision-mode <mode>  Logic for MATCH. Modes: OR (default), AND, SIMILARITY, ANOMALY
+  --max-anomalies <%>     Max allowed statistical anomalies in % (default: 3.0)
 ```
 
 #### `--tonemap` and the HDR Clipping problem
@@ -269,16 +271,48 @@ is required.
 Described in the section above. Converts HDR linear values to SDR [0, 1] before FLIP,
 resolving the HDR clipping false-positive that exists in v1.
 
+### 3. Statistical Anomaly Detection (3-Sigma Rule)
+
+Traditional automated testing relies on a hardcoded similarity threshold (e.g., `95%`). This approach is brittle for
+stochastic workloads like Monte Carlo path tracing, where inherent variance (noise) lowers the global similarity score,
+causing false `DIFFERENT` verdicts even when the render is technically correct.
+
+`flip_tool_2` introduces a zero-configuration statistical outlier detection pass. Instead of evaluating the absolute
+error, it analyzes the distribution of the error map:
+
+1. It calculates the mean error (```mu```) and standard deviation (```sigma```) across the entire FLIP error map in a
+   single cache-friendly pass.
+2. It computes a dynamic anomaly threshold using the empirical 3-sigma rule:```Threshold = max(0.05, mu + 3sigma)```
+3. Any pixel with an error exceeding this dynamic threshold is flagged as a statistical anomaly (a true rendering
+   artifact, rather than expected noise).
+
+This allows the metric to automatically "understand" the noise level of a scene. Smooth scenes receive a strict
+threshold, while noisy scenes receive a relaxed threshold, successfully isolating actual hardware-level rendering
+deviations.
+
+### 4. Multi-Criteria Decision Pipeline
+
+To integrate seamlessly into automated CI/CD pipelines, `flip_tool_2` replaces rigid pass/fail logic with a flexible
+decision matrix. Users can define exactly what constitutes a `MATCH` using the `--decision-mode` flag:
+
+* **`OR` (Default):** The test passes if the image is globally similar (`--threshold`) OR if the number of severe
+  artifacts is within the statistical margin of error (`--max-anomalies`). Ideal for hybrid automated test suites.
+* **`AND`:** The test must pass BOTH the global similarity and the strict anomaly limits (useful for pure rasterization
+  validation).
+* **`SIMILARITY`:** Legacy mode. Evaluates only the classic FLIP similarity percentage.
+* **`ANOMALY`:** Smart mode. Ignores global similarity and fails only if the percentage of statistical outliers exceeds
+  the defined limit.
+
 ---
 
 ## GPU comparison results (NVIDIA RTX 3050 Ti vs Intel UHD)
 
 Results measured at 1920 × 1080
 
-| Scene | flip_tool v1 | flip_tool_2 v2 | Delta |
-|---|---|---|---|
-| HelloTriangle | 100.0 % | 100.0 % | +0.0 % |
-| GrazingSpec | 89.9 % | 97.1 % | +7.2 % |
-| PathTracer | 77.8 % | 88.4 % | +10.6 % |
-| GrassField | 78.1 % | 91.6 % | +13.5 % |
-| Supernova | 80.9 % | 96.6 % | +15.7 % |
+| Scene         | flip_tool v1 | flip_tool_2 v2 | Delta   |
+|---------------|--------------|----------------|---------|
+| HelloTriangle | 100.0 %      | 100.0 %        | +0.0 %  |
+| GrazingSpec   | 89.9 %       | 97.1 %         | +7.2 %  |
+| PathTracer    | 77.8 %       | 88.4 %         | +10.6 % |
+| GrassField    | 78.1 %       | 91.6 %         | +13.5 % |
+| Supernova     | 80.9 %       | 96.6 %         | +15.7 % |
