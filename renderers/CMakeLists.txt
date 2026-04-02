@@ -8,7 +8,7 @@ if (NOT WIN32)
     message(FATAL_ERROR "These renderers require Windows (Direct3D 12)")
 endif ()
 
-# ── Fetch stb ONCE (shared by all renderers) ──────────────────────────────────
+# Fetch stb ONCE (shared by all renderers)
 include(FetchContent)
 
 FetchContent_Declare(
@@ -19,18 +19,19 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(stb)
 
-# ── Static library: stb_lib ───────────────────────────────────────────────────
+# Static library: stb_lib
 add_library(stb_lib STATIC shared/third_party/stb_impl.cpp)
 target_include_directories(stb_lib PUBLIC "${stb_SOURCE_DIR}")
 
-# ── Static library: tinyexr_lib ───────────────────────────────────────────────
+# Static library: tinyexr_lib
 add_library(tinyexr_lib STATIC shared/third_party/tinyexr_impl.cpp)
 target_include_directories(tinyexr_lib PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/tinyexr")
 
-# ── Renderers ─────────────────────────────────────────────────────────────────
+# Renderers
 add_subdirectory(GrassField)
 add_subdirectory(GrazingSpec)
 add_subdirectory(HelloTriangle)
 add_subdirectory(PathTracer)
 add_subdirectory(Supernova)
+add_subdirectory(ToxicShadows)
