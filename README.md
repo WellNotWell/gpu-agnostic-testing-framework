@@ -321,14 +321,14 @@ decision matrix. Users can define exactly what constitutes a `MATCH` using the `
 
 Results measured at 1920 × 1080
 
-| Scene         | flip_tool v1 | flip_tool_2 v2 | Delta   |
-|---------------|--------------|----------------|---------|
-| HelloTriangle | 100.0 %      | 100.0 %        | +0.0 %  |
-| GrazingSpec   | 89.9 %       | 97.1 %         | +7.2 %  |
-| PathTracer    | 77.8 %       | 88.4 %         | +10.6 % |
-| GrassField    | 78.1 %       | 91.6 %         | +13.5 % |
-| Supernova     | 80.9 %       | 96.6 %         | +15.7 % |
-| ToxicShadows  | 96.5 %       | 88.2 %         | −8.3 %  |
+| Scene          | flip_tool v1 | flip_tool_2 v2 | Delta    |
+|----------------|:------------:|:--------------:|:--------:|
+| HelloTriangle  |   100.0 %    |    100.0 %     |  +0.0 %  |
+| GrazingSpec    |    89.9 %    |     93.3 %     |  +3.4 %  |
+| PathTracer     |    77.8 %    |     81.2 %     |  +3.4 %  |
+| GrassField     |    78.1 %    |     89.6 %     | +11.5 %  |
+| Supernova      |    80.9 %    |    100.0 %     | +19.1 %  |
+| ToxicShadows   |    96.5 %    |     88.2 %     |  −8.3 %  |
 
 ---
 
