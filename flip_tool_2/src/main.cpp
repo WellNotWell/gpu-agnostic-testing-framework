@@ -16,7 +16,7 @@ struct Args {
 
     float threshold = 0.95f;
     float maxAnomalies = 3.0f;
-    DecisionMode decisionMode = DecisionMode::OR;
+    DecisionMode decisionMode = DecisionMode::AND;
 
     bool printRaw = false;
     bool hdr = false;

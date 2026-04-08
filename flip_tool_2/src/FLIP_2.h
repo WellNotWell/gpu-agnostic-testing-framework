@@ -435,12 +435,85 @@ public:
         return cityBlockDistanceL + euclideanDistanceAB;
     }
 
+    HOST_DEVICE_FOR_CUDA static inline float CIEDE2000(const color3& Lab1, const color3& Lab2) {
+        constexpr double kPI = 3.14159265358979323846;
+        constexpr double deg2rad = kPI / 180.0;
+        constexpr double rad2deg = 180.0 / kPI;
+        constexpr double pow25_7 = 6103515625.0;  // 25^7
+
+        const double L1 = Lab1.x, a1 = Lab1.y, b1 = Lab1.z;
+        const double L2 = Lab2.x, a2 = Lab2.y, b2 = Lab2.z;
+
+        const double Cab1 = std::sqrt(a1 * a1 + b1 * b1);
+        const double Cab2 = std::sqrt(a2 * a2 + b2 * b2);
+        const double CabMean = (Cab1 + Cab2) * 0.5;
+        const double CabMean7 = std::pow(CabMean, 7.0);
+        const double G = 0.5 * (1.0 - std::sqrt(CabMean7 / (CabMean7 + pow25_7)));
+
+        const double ap1 = a1 * (1.0 + G);
+        const double ap2 = a2 * (1.0 + G);
+        const double Cp1 = std::sqrt(ap1 * ap1 + b1 * b1);
+        const double Cp2 = std::sqrt(ap2 * ap2 + b2 * b2);
+
+        double hp1 = 0.0, hp2 = 0.0;
+        if (Cp1 > 1e-10) {
+            hp1 = std::atan2(b1, ap1) * rad2deg;
+            if (hp1 < 0.0) hp1 += 360.0;
+        }
+        if (Cp2 > 1e-10) {
+            hp2 = std::atan2(b2, ap2) * rad2deg;
+            if (hp2 < 0.0) hp2 += 360.0;
+        }
+
+        const double dLp = L2 - L1;
+        const double dCp = Cp2 - Cp1;
+
+        double dhp = 0.0;
+        if (Cp1 * Cp2 > 1e-10) {
+            dhp = hp2 - hp1;
+            if (dhp > 180.0) dhp -= 360.0;
+            if (dhp < -180.0) dhp += 360.0;
+        }
+        const double dHp = 2.0 * std::sqrt(Cp1 * Cp2) * std::sin(dhp * 0.5 * deg2rad);
+
+        const double Lpm = (L1 + L2) * 0.5;
+        const double Cpm = (Cp1 + Cp2) * 0.5;
+
+        double hpm = 0.0;
+        if (Cp1 * Cp2 > 1e-10) {
+            hpm = (hp1 + hp2) * 0.5;
+            if (std::abs(hp1 - hp2) > 180.0) {
+                if (hpm < 180.0) hpm += 180.0;
+                else
+                    hpm -= 180.0;
+            }
+        }
+
+        const double Lpm50sq = (Lpm - 50.0) * (Lpm - 50.0);
+        const double SL = 1.0 + 0.015 * Lpm50sq / std::sqrt(20.0 + Lpm50sq);
+        const double SC = 1.0 + 0.045 * Cpm;
+        const double T = 1.0 - 0.17 * std::cos((hpm - 30.0) * deg2rad) + 0.24 * std::cos(2.0 * hpm * deg2rad) +
+                         0.32 * std::cos((3.0 * hpm + 6.0) * deg2rad) - 0.20 * std::cos((4.0 * hpm - 63.0) * deg2rad);
+        const double SH = 1.0 + 0.015 * Cpm * T;
+
+        const double dTheta = 30.0 * std::exp(-((hpm - 275.0) / 25.0) * ((hpm - 275.0) / 25.0));
+        const double Cpm7 = std::pow(Cpm, 7.0);
+        const double RC = 2.0 * std::sqrt(Cpm7 / (Cpm7 + pow25_7));
+        const double RT = -std::sin(2.0 * dTheta * deg2rad) * RC;
+
+        const double ratioL = dLp / SL;
+        const double ratioC = dCp / SC;
+        const double ratioH = dHp / SH;
+
+        const double dE00 = std::sqrt(ratioL * ratioL + ratioC * ratioC + ratioH * ratioH + RT * ratioC * ratioH);
+
+        return static_cast<float>(dE00);
+    }
+
     HOST_DEVICE_FOR_CUDA static inline float computeMaxDistance(float gqc) {
         color3 greenLab = color3::XYZToCIELab(color3::LinearRGBToXYZ(color3(0.0f, 1.0f, 0.0f)));
         color3 blueLab = color3::XYZToCIELab(color3::LinearRGBToXYZ(color3(0.0f, 0.0f, 1.0f)));
-        color3 greenLabHunt = color3(greenLab.x, Hunt(greenLab.x, greenLab.y), Hunt(greenLab.x, greenLab.z));
-        color3 blueLabHunt = color3(blueLab.x, Hunt(blueLab.x, blueLab.y), Hunt(blueLab.x, blueLab.z));
-        return powf(HyAB(greenLabHunt, blueLabHunt), gqc);
+        return powf(CIEDE2000(greenLab, blueLab), gqc);
     }
 
     std::string toString(void) const {
@@ -1061,13 +1134,8 @@ __global__ static void kernelSpatialFilterSecondDirAndColorDifference(color3* co
     filteredYCxCzReference = color3::XYZToCIELab(color3::LinearRGBToXYZ(filteredYCxCzReference));
     filteredYCxCzTest = color3::XYZToCIELab(color3::LinearRGBToXYZ(filteredYCxCzTest));
 
-    // Apply Hunt adjustment.
-    filteredYCxCzReference.y = color3::Hunt(filteredYCxCzReference.x, filteredYCxCzReference.y);
-    filteredYCxCzReference.z = color3::Hunt(filteredYCxCzReference.x, filteredYCxCzReference.z);
-    filteredYCxCzTest.y = color3::Hunt(filteredYCxCzTest.x, filteredYCxCzTest.y);
-    filteredYCxCzTest.z = color3::Hunt(filteredYCxCzTest.x, filteredYCxCzTest.z);
-
-    float colorDifference = color3::HyAB(filteredYCxCzReference, filteredYCxCzTest);
+    // Compute CIEDE2000 color difference (replaces Hunt + HyAB).
+    float colorDifference = color3::CIEDE2000(filteredYCxCzReference, filteredYCxCzTest);
     colorDifference = powf(colorDifference, DeviceFLIPConstants.gqc);
 
     // Re-map error to the [0, 1] range. Values between 0 and pccmax are mapped to the range [0, gpt],
@@ -1171,7 +1239,7 @@ public:
             memcpy((void*) this->mvpHostData, pColorMap, size * sizeof(color3));
         }
     }
-#else   // FLIP_ENABLE_CUDA                                                                                            \
+#else  // FLIP_ENABLE_CUDA                                                                                            \
         // Constructors for the CUDA side.
     tensor(const dim3 blockDim = DEFAULT_KERNEL_BLOCK_DIM) { this->mBlockDim = blockDim; }
 
@@ -1798,13 +1866,8 @@ public:
                 filteredYCxCzReference = color3::XYZToCIELab(color3::LinearRGBToXYZ(filteredYCxCzReference));
                 filteredYCxCzTest = color3::XYZToCIELab(color3::LinearRGBToXYZ(filteredYCxCzTest));
 
-                // Apply Hunt adjustment.
-                filteredYCxCzReference.y = color3::Hunt(filteredYCxCzReference.x, filteredYCxCzReference.y);
-                filteredYCxCzReference.z = color3::Hunt(filteredYCxCzReference.x, filteredYCxCzReference.z);
-                filteredYCxCzTest.y = color3::Hunt(filteredYCxCzTest.x, filteredYCxCzTest.y);
-                filteredYCxCzTest.z = color3::Hunt(filteredYCxCzTest.x, filteredYCxCzTest.z);
-
-                float colorDifference = color3::HyAB(filteredYCxCzReference, filteredYCxCzTest);
+                // Compute CIEDE2000 color difference (replaces Hunt + HyAB).
+                float colorDifference = color3::CIEDE2000(filteredYCxCzReference, filteredYCxCzTest);
 
                 colorDifference = powf(colorDifference, FLIPConstants.gqc);
 
@@ -1945,7 +2008,7 @@ public:
             }
         }
     }
-#else   // FLIP_ENABLE_CUDA                                                                                            \
+#else  // FLIP_ENABLE_CUDA                                                                                            \
         // Perform the x-component of separable spatial filtering of both the reference and the test.                  \
         // referenceImage and testImage are expected to be in YCxCz space.
     static void spatialFilterFirstDir(image& referenceImage, image& intermediateYCxImageReference,

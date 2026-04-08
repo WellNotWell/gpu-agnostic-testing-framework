@@ -10,7 +10,7 @@ The core research question is whether a perceptual metric can serve as a hardwar
 acceptance criterion: declaring two renders equivalent when they are indistinguishable to a
 human observer, even if the raw pixel values differ due to vendor-specific floating-point
 behaviour.
-The framework includes four purpose-built Direct3D 12 scenes that cover the rasterizer
+The framework includes six purpose-built Direct3D 12 scenes that cover the rasterizer
 baseline, compute-heavy BRDF evaluation, Monte Carlo path tracing, and an HDR stress case
 that deliberately exposes a known FLIP limitation — along with a fix via ACES tone-mapping
 pre-processing.
@@ -40,13 +40,14 @@ Improvements over the original FLIP metric are implemented in `flip_tool_2`:
 
 ```
 thesis/
-├── renderers/                  # Five Direct3D 12 scenes
+├── renderers/                  # Six Direct3D 12 scenes
 │   ├── shared/                 # D3D12AppBase, D3D12Helpers (shared by all renderers)
 │   ├── HelloTriangle/          # Rasterizer baseline          → PNG
 │   ├── GrazingSpec/            # Cook-Torrance BRDF (compute) → PNG
 │   ├── PathTracer/             # Cornell Box path tracer      → PNG
 │   ├── Supernova/              # HDR stress scene             → EXR
-│   └── GrassField/             # High-frequency spatial noise → PNG
+│   ├── GrassField/             # High-frequency spatial noise → PNG
+│   └── ToxicShadows/           # Hardware FP-divergence probe → PNG / EXR
 ├── flip_image/                 # Shared image I/O (PNG / EXR / HDR)
 ├── flip_tool/                  # FLIP v1 CLI  (wraps NVlabs/flip)
 ├── flip_tool_2/                # FLIP v2 CLI  (custom CPU reimplementation)
@@ -92,7 +93,7 @@ Common paths:
 
 ### Automated: `render_all.ps1`
 
-Renders all four scenes on every GPU, then runs FLIP on each pair.
+Renders all six scenes on every GPU, then runs FLIP on each pair.
 Must be run from the project root.
 
 ```powershell
@@ -148,6 +149,8 @@ HelloTriangle.exe --adapter 0 --output results\ht_gpu0.png
 GrazingSpec.exe   --adapter 1 --output results\gs_gpu1.png
 PathTracer.exe    --adapter 0 --output results\pt_gpu0.png --width 1920 --height 1080
 Supernova.exe     --adapter 0 --output results\sn_gpu0.exr
+GrassField.exe    --adapter 0 --output results\gf_gpu0.png
+ToxicShadows.exe  --adapter 0 --output results\ts_gpu0.png
 ```
 
 ### CLion Run Configuration
@@ -204,10 +207,19 @@ Custom CPU-only reimplementation. Identical interface, plus advanced decision cr
 ```
 flip_tool_2.exe --test <path> --reference <path> [options]
 
-  (all flags from v1, plus:)
+  --threshold <0–1>        Similarity threshold for MATCH (default: 0.95)
+  --output-diff <path>     Save FLIP error heatmap PNG
+  --print-raw              Print mean error value in [0,1]
+  --hdr                    Force HDR evaluation
+  --ldr                    Force LDR evaluation
+  --ppd <float>            Pixels-per-degree override
+  --monitor-distance <m>   Viewer distance in metres (default: 0.7)
+  --monitor-width    <m>   Display width in metres (default: 0.7)
+  --monitor-res-w  <px>    Display horizontal resolution (default: 3840)
   --tonemap                Apply ACES filmic tone-mapping before FLIP
-  --decision-mode <mode>  Logic for MATCH. Modes: OR (default), AND, SIMILARITY, ANOMALY
-  --max-anomalies <%>     Max allowed statistical anomalies in % (default: 3.0)
+  --decision-mode <mode>   Logic for MATCH: AND (default), OR, SIMILARITY, ANOMALY
+  --max-anomalies <%>      Max allowed statistical anomalies in % (default: 3.0)
+  --help
 ```
 
 #### `--tonemap` and the HDR Clipping problem
@@ -295,10 +307,10 @@ deviations.
 To integrate seamlessly into automated CI/CD pipelines, `flip_tool_2` replaces rigid pass/fail logic with a flexible
 decision matrix. Users can define exactly what constitutes a `MATCH` using the `--decision-mode` flag:
 
-* **`OR` (Default):** The test passes if the image is globally similar (`--threshold`) OR if the number of severe
+* **`AND` (Default):** The test must pass BOTH the global similarity threshold AND the strict anomaly limit.
+  The strictest combined mode — recommended for deterministic rasterization scenes and CI regression gates.
+* **`OR`:** The test passes if the image is globally similar (`--threshold`) OR if the number of severe
   artifacts is within the statistical margin of error (`--max-anomalies`). Ideal for hybrid automated test suites.
-* **`AND`:** The test must pass BOTH the global similarity and the strict anomaly limits (useful for pure rasterization
-  validation).
 * **`SIMILARITY`:** Legacy mode. Evaluates only the classic FLIP similarity percentage.
 * **`ANOMALY`:** Smart mode. Ignores global similarity and fails only if the percentage of statistical outliers exceeds
   the defined limit.
@@ -316,3 +328,22 @@ Results measured at 1920 × 1080
 | PathTracer    | 77.8 %       | 88.4 %         | +10.6 % |
 | GrassField    | 78.1 %       | 91.6 %         | +13.5 % |
 | Supernova     | 80.9 %       | 96.6 %         | +15.7 % |
+| ToxicShadows  | 96.5 %       | 88.2 %         | −8.3 %  |
+
+---
+
+### 5. CIEDE2000 Color Difference (ΔE00)
+
+`flip_tool_2` replaces the original HyAB + Hunt color difference with the industry-standard **CIEDE2000 (ΔE00)** formula
+(CIE 142-2001), implemented in pure C++17. ΔE00 correctly accounts for perceptual non-uniformity across the Lightness,
+Chroma, and Hue axes, including the blue–purple hue-rotation effect that HyAB ignores. This matters in practice:
+the ToxicShadows scene exposes floating-point divergence between GPU vendors — on NVIDIA the shadow is a physically
+correct soft gray, on Intel it becomes a vivid green gradient caused by vendor-specific FP32 rounding in `sin()`.
+HyAB reported 96.5 % similarity and called it MATCH; CIEDE2000 correctly measured the chromatic shift and
+returned 88.2 % so the AND default mode flags it as DIFFERENT, catching the hardware bug that v1 silently passed.
+
+| Metric | flip_tool v1 (HyAB) | flip_tool_2 (CIEDE2000) |
+|--------|---------------------|--------------------------|
+| Similarity | 96.5 % | 88.2 % |
+| Mean error | 0.0352 | 0.1179 |
+| Result | **MATCH** ❌ | **DIFFERENT** ✓ |
