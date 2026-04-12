@@ -46,7 +46,6 @@ add_custom_target(ToxicShadowsShaders ALL
 add_executable(ToxicShadows
         src/Main.cpp
         src/D3D12ToxicShadows.cpp
-        src/stb_impl.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/../shared/D3D12AppBase.cpp"
         "${CMAKE_CURRENT_BINARY_DIR}/CompiledVS.h"
         "${CMAKE_CURRENT_BINARY_DIR}/CompiledPS.h"
