@@ -1,9 +1,11 @@
 #include "flip2_api.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "FLIP_2.h"
 
@@ -116,21 +118,21 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     float* errData = errorMap.getHostData();
     const int numPixels = W * H;
 
+    std::vector<float> sorted(errData, errData + numPixels);
+    std::nth_element(sorted.begin(), sorted.begin() + numPixels / 2, sorted.end());
+    float medianError = sorted[numPixels / 2];
+
+    for (int i = 0; i < numPixels; ++i) sorted[i] = std::abs(errData[i] - medianError);
+    std::nth_element(sorted.begin(), sorted.begin() + numPixels / 2, sorted.end());
+    float mad = sorted[numPixels / 2];
+
+    float madSigma = 1.4826f * mad;
+
     double sum = 0.0;
-    double sumSq = 0.0;
-
-    for (int i = 0; i < numPixels; ++i) {
-        float val = errData[i];
-        sum += val;
-        sumSq += static_cast<double>(val) * val;
-    }
-
+    for (int i = 0; i < numPixels; ++i) sum += errData[i];
     auto meanError = static_cast<float>(sum / numPixels);
 
-    auto variance = static_cast<float>((sumSq / numPixels) - (static_cast<double>(meanError) * meanError));
-    float stdDev = std::sqrt(std::max(0.0f, variance));
-
-    float autoPixelThreshold = std::max(0.05f, meanError + 3.0f * stdDev);
+    float autoPixelThreshold = std::max(0.05f, medianError + 3.0f * madSigma);
 
     int failedPixelCount = 0;
     for (int i = 0; i < numPixels; ++i) {
@@ -142,7 +144,9 @@ FlipResult computeFLIP(const Image& test, const Image& reference, const FlipOpti
     FlipResult result;
     result.meanError = meanError;
     result.similarityPercent = (1.0f - result.meanError) * 100.0f;
-    result.stdDev = stdDev;
+    result.medianError = medianError;
+    result.mad = mad;
+    result.stdDev = madSigma;
     result.autoPixelThreshold = autoPixelThreshold;
     result.failedPixelCount = failedPixelCount;
     result.failedPixelsPercent = (static_cast<float>(failedPixelCount) / static_cast<float>(numPixels)) * 100.0f;

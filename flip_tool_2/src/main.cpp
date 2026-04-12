@@ -215,12 +215,14 @@ int main(int argc, char* argv[]) {
         std::cout.precision(1);
     }
 
-    std::cout << "--- Statistical Outlier Analysis ---\n";
-    std::cout << "  Std Deviation (Noise level):  " << result.stdDev << "\n";
+    std::cout << "--- Statistical Outlier Analysis (Median + MAD) ---\n";
+    std::cout << "  Median Error:                 " << result.medianError << "\n";
+    std::cout << "  MAD (raw):                    " << result.mad << "\n";
+    std::cout << "  MAD-based Sigma:              " << result.stdDev << "\n";
     std::cout << "  Auto Anomaly Threshold:       > " << result.autoPixelThreshold << "\n";
     std::cout << "  Anomalous Pixels Detected:    " << result.failedPixelsPercent << "% (" << result.failedPixelCount
               << " px)\n";
-    std::cout << "------------------------------------\n";
+    std::cout << "----------------------------------------------------\n";
 
     bool passBySimilarity = (result.similarityPercent / 100.0f) >= args.threshold;
     bool passByAnomalies = (result.failedPixelsPercent <= args.maxAnomalies);

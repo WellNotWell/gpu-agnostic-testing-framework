@@ -21,8 +21,10 @@ struct FlipResult {
     // Similarity
     float similarityPercent = 0.0f;
 
-    // --- (3-Sigma) ---
-    float stdDev = 0.0f;
+    // --- Robust statistics (Median + MAD) ---
+    float medianError = 0.0f;
+    float mad = 0.0f;     // Median Absolute Deviation (raw)
+    float stdDev = 0.0f;  // MAD-based σ estimate (1.4826 * MAD)
     float autoPixelThreshold = 0.0f;
     int failedPixelCount = 0;
     float failedPixelsPercent = 0.0f;
