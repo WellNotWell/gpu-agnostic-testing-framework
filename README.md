@@ -33,6 +33,7 @@ Improvements over the original FLIP metric are implemented in `flip_tool_2`:
 - CMake 3.16+
 - Windows SDK 10.0.22621+
 - DirectX 12-capable GPU(s)
+- Python 3.10+  (for automation scripts in `scripts/`)
 
 ---
 
@@ -47,14 +48,17 @@ thesis/
 │   ├── PathTracer/             # Cornell Box path tracer      → PNG
 │   ├── Supernova/              # HDR stress scene             → EXR
 │   ├── GrassField/             # High-frequency spatial noise → PNG
-│   └── ToxicShadows/           # Hardware FP-divergence probe → PNG / EXR
+│   └── ToxicShadows/           # Hardware FP-divergence probe → PNG
 ├── flip_image/                 # Shared image I/O (PNG / EXR / HDR)
 ├── flip_tool/                  # FLIP v1 CLI  (wraps NVlabs/flip)
 ├── flip_tool_2/                # FLIP v2 CLI  (custom CPU reimplementation)
 ├── third_party/
 │   └── tinyexr/                # Single-header OpenEXR library
 ├── scripts/
-│   └── render_all.ps1          # Render all scenes on N GPUs + run FLIP
+│   ├── build.py                # Build all targets via CMake + vswhere
+│   ├── render_gpu.py           # Render all scenes on a chosen GPU
+│   ├── test_all.py             # Render on every GPU + run FLIP comparisons
+│   └── clear_results.py        # Delete all files from results/
 ├── results/                    # Output images and FLIP diff maps (git-ignored)
 └── CMakeLists.txt
 ```
@@ -71,10 +75,23 @@ thesis/
 
 Binaries are placed in `cmake-build-release/bin/`.
 
-### Command line
+### Python script
 
-Run from a plain `cmd.exe` (not PowerShell) so vcvars initialises correctly.
-Locate `vcvars64.bat` for your Visual Studio installation and edition, then:
+```bash
+python scripts/build.py                    # Release build (default)
+python scripts/build.py --config Debug     # Debug build
+python scripts/build.py --jobs 4           # Limit parallel jobs
+python scripts/build.py --targets GrazingSpec flip_tool_2   # Specific targets
+```
+
+`build.py` auto-detects the Visual Studio installation via `vswhere`, runs
+`cmake configure` if the build cache is absent, and builds each target with
+coloured progress output.
+
+### Command line (manual)
+
+Run from a plain `cmd.exe` so vcvars initialises correctly.
+Locate `vcvars64.bat` for your Visual Studio installation, then:
 
 ```bat
 "C:\Program Files\Microsoft Visual Studio\<version>\<edition>\VC\Auxiliary\Build\vcvars64.bat"
@@ -91,49 +108,84 @@ Common paths:
 
 ## Usage
 
-### Automated: `render_all.ps1`
+### Automated: `test_all.py`
 
 Renders all six scenes on every GPU, then runs FLIP on each pair.
 Must be run from the project root.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1
+```bash
+python scripts/test_all.py
 ```
 
 **Parameters:**
 
-| Flag                | Default                   | Description                                   |
-|---------------------|---------------------------|-----------------------------------------------|
-| `-BinDir <path>`    | `cmake-build-release\bin` | Directory containing the built executables    |
-| `-AdapterCount <N>` | `2`                       | Number of GPUs to render on (indices 0 … N-1) |
-| `-Width <px>`       | `1920`                    | Render width                                  |
-| `-Height <px>`      | `1080`                    | Render height                                 |
-| `-FlipVersion <1\   | 2>`                       | `2`                                           | Which FLIP tool to use for comparisons |
+| Flag                     | Default    | Description                                               |
+|--------------------------|------------|-----------------------------------------------------------|
+| `--adapters N [N ...]`    | all GPUs   | Adapter indices to use (e.g. `--adapters 0 1`)            |
+| `--config <cfg>`         | `Release`  | Build config: `Release`, `Debug`, `RelWithDebInfo`        |
+| `--width <px>`           | `1920`     | Render width                                              |
+| `--height <px>`          | `1080`     | Render height                                             |
+| `--flip-version <1\|2>` | `2`        | Which FLIP tool to use for comparisons                    |
+| `--out-dir <path>`       | `results/` | Output directory                                          |
+| `--skip-render`          | off        | Skip rendering, only re-run FLIP on existing images       |
 
 **Examples:**
 
-```powershell
+```bash
 # FLIP v1 instead of v2
-powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1 -FlipVersion 1
+python scripts/test_all.py --flip-version 1
 
 # 4K resolution
-powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1 -Width 2560 -Height 1440
+python scripts/test_all.py --width 2560 --height 1440
 
-# Single GPU, no FLIP comparison
-powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1 -AdapterCount 1
+# Two specific adapters
+python scripts/test_all.py --adapters 0 1
 
-# Custom binary directory
-powershell -ExecutionPolicy Bypass -File scripts\render_all.ps1 -BinDir cmake-build-debug\bin
+# Skip rendering, re-compare existing images
+python scripts/test_all.py --skip-render
+
+# Debug build
+python scripts/test_all.py --config Debug
 ```
 
 Outputs are saved to `results/`:
 
-- `{scene}_gpu{N}.png` / `.exr` — rendered frames
-- `{scene}_diff_0v{N}.png` — FLIP error heatmaps
+- `{scene}_{GPUName}.png` / `.exr` — rendered frames
+- `{scene}_diff_{GPU0}_vs_{GPU1}.png` — FLIP error heatmaps
+
+### Single GPU: `render_gpu.py`
+
+Renders all (or selected) scenes on one GPU.
+
+```bash
+python scripts/render_gpu.py               # interactive GPU picker
+python scripts/render_gpu.py --gpu 0       # GPU index 0
+python scripts/render_gpu.py --gpu 1 --width 2560 --height 1440
+python scripts/render_gpu.py --gpu 0 --scenes grazingspec supernova
+```
+
+**Parameters:**
+
+| Flag               | Default     | Description                                                                      |
+|--------------------|-------------|----------------------------------------------------------------------------------|
+| `--gpu <N>`        | interactive | GPU adapter index                                                                |
+| `--config <cfg>`   | `Release`   | Build configuration                                                              |
+| `--width <px>`     | `1920`      | Render width                                                                     |
+| `--height <px>`    | `1080`      | Render height                                                                    |
+| `--out-dir <path>` | `results/`  | Output directory                                                                 |
+| `--scenes NAME ...`  | all         | Filter: `hellotriangle grazingspec pathtracer supernova grassfield toxicshadows` |
+
+### Clean results: `clear_results.py`
+
+```bash
+python scripts/clear_results.py
+```
+
+Deletes all files inside `results/` (preserving `.gitkeep` / `.gitignore`).
 
 ### Manual: individual executables
 
-Each renderer shares the same flags:
+Each renderer accepts the same flags:
 
 ```
 --adapter N          GPU index (default: 0)
@@ -153,15 +205,15 @@ GrassField.exe    --adapter 0 --output results\gf_gpu0.png
 ToxicShadows.exe  --adapter 0 --output results\ts_gpu0.png
 ```
 
-### CLion Run Configuration
+### CLion Run Configurations
 
-To run `render_all.ps1` directly from CLion:
+To run `test_all.py` from CLion:
 
-| Field                 | Value                                                                                    |
-|-----------------------|------------------------------------------------------------------------------------------|
-| **Executable**        | `powershell.exe`                                                                         |
-| **Program arguments** | `-ExecutionPolicy Bypass -File "$ProjectFileDir$\scripts\render_all.ps1" -FlipVersion 2` |
-| **Working directory** | `$ProjectFileDir$`                                                                       |
+| Field                 | Value                                       |
+|-----------------------|---------------------------------------------|
+| **Executable**        | `python.exe` (or full path to interpreter)  |
+| **Program arguments** | `scripts/test_all.py --flip-version 2`      |
+| **Working directory** | `$ProjectFileDir$`                          |
 
 > **Working directory must be set to `$ProjectFileDir$`** (project root).
 > Without it, relative paths such as `results/` will not resolve correctly.
@@ -170,7 +222,7 @@ To run a single renderer:
 
 | Field                 | Value                                                                |
 |-----------------------|----------------------------------------------------------------------|
-| **Executable**        | `cmake-build-release\bin\Supernova.exe`                              |
+| **Executable**        | `cmake-build-release\bin\Supernova.exe`                            |
 | **Program arguments** | `--adapter 0 --output "$ProjectFileDir$\results\supernova_gpu0.exr"` |
 | **Working directory** | `$ProjectFileDir$`                                                   |
 
@@ -283,54 +335,31 @@ is required.
 Described in the section above. Converts HDR linear values to SDR [0, 1] before FLIP,
 resolving the HDR clipping false-positive that exists in v1.
 
-### 3. Statistical Anomaly Detection (3-Sigma Rule)
+### 3. Statistical Anomaly Detection
 
 Traditional automated testing relies on a hardcoded similarity threshold (e.g., `95%`). This approach is brittle for
 stochastic workloads like Monte Carlo path tracing, where inherent variance (noise) lowers the global similarity score,
 causing false `DIFFERENT` verdicts even when the render is technically correct.
 
-`flip_tool_2` introduces a zero-configuration statistical outlier detection pass. Instead of evaluating the absolute
-error, it analyzes the distribution of the error map:
+`flip_tool_2` introduces zero-configuration statistical outlier detection based on the
+**Median + MAD** (Median Absolute Deviation) robust estimator:
 
-1. It calculates the mean error (```mu```) and standard deviation (```sigma```) across the entire FLIP error map in a
-   single cache-friendly pass.
-2. It computes a dynamic anomaly threshold using the empirical 3-sigma rule:```Threshold = max(0.05, mu + 3sigma)```
-3. Any pixel with an error exceeding this dynamic threshold is flagged as a statistical anomaly (a true rendering
-   artifact, rather than expected noise).
+1. Computes the **median** and **MAD** of the error map: `sigma_MAD = 1.4826 * MAD`
+2. Derives a dynamic anomaly threshold: `Threshold = max(0.05, median + 3 * sigma_MAD)`
+3. Any pixel exceeding this threshold is flagged as a statistical anomaly.
 
-This allows the metric to automatically "understand" the noise level of a scene. Smooth scenes receive a strict
-threshold, while noisy scenes receive a relaxed threshold, successfully isolating actual hardware-level rendering
-deviations.
+Using the median instead of the mean makes the threshold robust to outliers — smooth
+scenes receive a strict threshold, noisy scenes a relaxed one, automatically.
 
 ### 4. Multi-Criteria Decision Pipeline
 
-To integrate seamlessly into automated CI/CD pipelines, `flip_tool_2` replaces rigid pass/fail logic with a flexible
-decision matrix. Users can define exactly what constitutes a `MATCH` using the `--decision-mode` flag:
+`flip_tool_2` replaces rigid pass/fail logic with a flexible decision matrix via `--decision-mode`:
 
-* **`AND` (Default):** The test must pass BOTH the global similarity threshold AND the strict anomaly limit.
-  The strictest combined mode — recommended for deterministic rasterization scenes and CI regression gates.
-* **`OR`:** The test passes if the image is globally similar (`--threshold`) OR if the number of severe
-  artifacts is within the statistical margin of error (`--max-anomalies`). Ideal for hybrid automated test suites.
-* **`SIMILARITY`:** Legacy mode. Evaluates only the classic FLIP similarity percentage.
-* **`ANOMALY`:** Smart mode. Ignores global similarity and fails only if the percentage of statistical outliers exceeds
-  the defined limit.
-
----
-
-## GPU comparison results (NVIDIA RTX 3050 Ti vs Intel UHD)
-
-Results measured at 1920 × 1080
-
-| Scene          | flip_tool v1 | flip_tool_2 v2 | Delta    |
-|----------------|:------------:|:--------------:|:--------:|
-| HelloTriangle  |   100.0 %    |    100.0 %     |  +0.0 %  |
-| GrazingSpec    |    89.9 %    |     93.3 %     |  +3.4 %  |
-| PathTracer     |    77.8 %    |     81.2 %     |  +3.4 %  |
-| GrassField     |    78.1 %    |     89.6 %     | +11.5 %  |
-| Supernova      |    80.9 %    |    100.0 %     | +19.1 %  |
-| ToxicShadows   |    96.5 %    |     88.2 %     |  −8.3 %  |
-
----
+- **`AND` (Default):** Must pass **both** similarity threshold **and** anomaly limit.
+  Strictest mode — recommended for deterministic rasterization and CI regression gates.
+- **`OR`:** Passes if globally similar **or** anomalies within margin. Good for hybrid test suites.
+- **`SIMILARITY`:** Legacy mode — evaluates only the classic FLIP similarity percentage.
+- **`ANOMALY`:** Smart mode — fails only if the percentage of statistical outliers exceeds the limit.
 
 ### 5. CIEDE2000 Color Difference (ΔE00)
 
@@ -347,3 +376,20 @@ returned 88.2 % so the AND default mode flags it as DIFFERENT, catching the hard
 | Similarity | 96.5 % | 88.2 % |
 | Mean error | 0.0352 | 0.1179 |
 | Result | **MATCH** ❌ | **DIFFERENT** ✓ |
+
+---
+
+## GPU Comparison results (NVIDIA RTX 3050 Ti vs Intel UHD)
+
+Results measured at 1920 × 1080
+
+| Scene          | flip_tool v1 | flip_tool_2 v2 | Delta    |
+|----------------|:------------:|:--------------:|:--------:|
+| HelloTriangle  |   100.0 %    |    100.0 %     |  +0.0 %  |
+| GrazingSpec    |    89.9 %    |     93.3 %     |  +3.4 %  |
+| PathTracer     |    77.8 %    |     81.2 %     |  +3.4 %  |
+| GrassField     |    78.1 %    |     89.6 %     | +11.5 %  |
+| Supernova      |    80.9 %    |    100.0 %     | +19.1 %  |
+| ToxicShadows   |    96.5 %    |     88.2 %     |  −8.3 %  |
+
+---

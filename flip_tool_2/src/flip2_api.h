@@ -5,8 +5,8 @@
 
 
 enum class DecisionMode {
-    OR,          // Match if AT LEAST ONE criterion is met (Default)
-    AND,         // Match if BOTH criteria are met
+    OR,          // Match if AT LEAST ONE criterion is met
+    AND,         // Match if BOTH criteria are met (Default)
     SIMILARITY,  // Evaluate ONLY using the classic similarity threshold
     ANOMALY      // Evaluate ONLY using the statistical anomaly percentage
 };

@@ -42,7 +42,7 @@ static void printUsage(const char* argv0) {
                  "  --reference <path>    Path to reference image (PNG, BMP, TGA, EXR, or HDR)\n"
                  "\n"
                  "Decision Options:\n"
-                 "  --decision-mode <mode>  Logic for MATCH. Modes: OR (default), AND, SIMILARITY, ANOMALY\n"
+                 "  --decision-mode <mode>  Logic for MATCH. Modes: AND (default), OR, SIMILARITY, ANOMALY\n"
                  "  --threshold <value>     Similarity threshold in [0,1] (default: 0.95)\n"
                  "  --max-anomalies <%>     Max allowed statistical anomalies in % (default: 3.0)\n"
                  "\n"
