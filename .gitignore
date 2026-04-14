@@ -80,3 +80,17 @@ bin/
 
 # CLion / JetBrains
 .idea/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.eggs/
+dist/
+.env
+.venv
+env/
+venv/
