@@ -7,20 +7,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# ---------------------------------------------------------------------------
-# stb — reuse the same INTERFACE target declared by flip_tool
-# (flip_tool is added before flip_tool_2 in the root CMakeLists.txt)
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# tinyexr / stb — reused via flip_image (declared in flip_tool/CMakeLists.txt)
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# flip_tool_2 executable
-# FLIP_2.h lives at:  flip_tool_2/src/FLIP_2.h  (placed there manually)
-# No FetchContent, no internet download.
-# ---------------------------------------------------------------------------
 add_executable(flip_tool_2
         src/main.cpp
         src/flip2.cpp
@@ -28,7 +14,7 @@ add_executable(flip_tool_2
 
 target_include_directories(flip_tool_2
         PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"   # flip2_api.h, flip2.h, image.h, FLIP_2.h
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
         )
 
 target_link_libraries(flip_tool_2 PRIVATE flip_image)
