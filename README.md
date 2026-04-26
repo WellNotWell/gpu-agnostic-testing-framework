@@ -56,6 +56,7 @@ thesis/
 │   └── tinyexr/                # Single-header OpenEXR library
 ├── scripts/
 │   ├── build.py                # Build all targets via CMake + vswhere
+│   ├── bench_flip.py           # FLIP execution time benchmarking
 │   ├── render_gpu.py           # Render all scenes on a chosen GPU
 │   ├── test_all.py             # Render on every GPU + run FLIP comparisons
 │   └── clear_results.py        # Delete all files from results/
@@ -108,6 +109,26 @@ Common paths:
 
 ## Usage
 
+### Performance Benchmark: `bench_flip.py`
+
+Measures the wall-clock execution time of the comparison tools across multiple scenes, resolutions, and decision modes.
+The script orchestrates a two-phase pipeline: first rendering the required reference and test frames, and then
+repeatedly executing the selected FLIP tool to gather statistically robust timing data (mean, min, and max execution
+times).
+
+```bash
+python scripts/bench_flip.py
+```
+
+| Flag                        | Default                          | Description                                                |
+|:----------------------------|:---------------------------------|:-----------------------------------------------------------|
+| `--flip-version <1&#124;2>` | `2`                              | FLIP tool version to benchmark                             |
+| `--gpu <N>`                 | interactive                      | GPU adapter index for the rendering phase                  |
+| `--config <cfg>`            | `Release`                        | Build configuration                                        |
+| `--reps <N>`                | `5`                              | Number of repetitions per test cell                        |
+| `--skip-render`             | off                              | Skip Phase 1 and reuse existing images in `results/bench/` |
+| `--out-csv <path>`          | `results/bench_results_v{N}.csv` | Output path for the benchmark CSV                          |
+
 ### Automated: `test_all.py`
 
 Renders all six scenes on every GPU, then runs FLIP on each pair.
@@ -119,15 +140,15 @@ python scripts/test_all.py
 
 **Parameters:**
 
-| Flag                     | Default    | Description                                               |
-|--------------------------|------------|-----------------------------------------------------------|
-| `--adapters N [N ...]`    | all GPUs   | Adapter indices to use (e.g. `--adapters 0 1`)            |
-| `--config <cfg>`         | `Release`  | Build config: `Release`, `Debug`, `RelWithDebInfo`        |
-| `--width <px>`           | `1920`     | Render width                                              |
-| `--height <px>`          | `1080`     | Render height                                             |
-| `--flip-version <1\|2>` | `2`        | Which FLIP tool to use for comparisons                    |
-| `--out-dir <path>`       | `results/` | Output directory                                          |
-| `--skip-render`          | off        | Skip rendering, only re-run FLIP on existing images       |
+| Flag                        | Default    | Description                                         |
+|-----------------------------|------------|-----------------------------------------------------|
+| `--adapters N [N ...]`      | all GPUs   | Adapter indices to use (e.g. `--adapters 0 1`)      |
+| `--config <cfg>`            | `Release`  | Build config: `Release`, `Debug`, `RelWithDebInfo`  |
+| `--width <px>`              | `1920`     | Render width                                        |
+| `--height <px>`             | `1080`     | Render height                                       |
+| `--flip-version <1&#124;2>` | `2`        | Which FLIP tool to use for comparisons              |
+| `--out-dir <path>`          | `results/` | Output directory                                    |
+| `--skip-render`             | off        | Skip rendering, only re-run FLIP on existing images |
 
 **Examples:**
 
@@ -166,14 +187,14 @@ python scripts/render_gpu.py --gpu 0 --scenes grazingspec supernova
 
 **Parameters:**
 
-| Flag               | Default     | Description                                                                      |
-|--------------------|-------------|----------------------------------------------------------------------------------|
-| `--gpu <N>`        | interactive | GPU adapter index                                                                |
-| `--config <cfg>`   | `Release`   | Build configuration                                                              |
-| `--width <px>`     | `1920`      | Render width                                                                     |
-| `--height <px>`    | `1080`      | Render height                                                                    |
-| `--out-dir <path>` | `results/`  | Output directory                                                                 |
-| `--scenes NAME ...`  | all         | Filter: `hellotriangle grazingspec pathtracer supernova grassfield toxicshadows` |
+| Flag                | Default     | Description                                                                      |
+|---------------------|-------------|----------------------------------------------------------------------------------|
+| `--gpu <N>`         | interactive | GPU adapter index                                                                |
+| `--config <cfg>`    | `Release`   | Build configuration                                                              |
+| `--width <px>`      | `1920`      | Render width                                                                     |
+| `--height <px>`     | `1080`      | Render height                                                                    |
+| `--out-dir <path>`  | `results/`  | Output directory                                                                 |
+| `--scenes NAME ...` | all         | Filter: `hellotriangle grazingspec pathtracer supernova grassfield toxicshadows` |
 
 ### Clean results: `clear_results.py`
 
@@ -222,7 +243,7 @@ To run a single renderer:
 
 | Field                 | Value                                                                |
 |-----------------------|----------------------------------------------------------------------|
-| **Executable**        | `cmake-build-release\bin\Supernova.exe`                            |
+| **Executable**        | `cmake-build-release\bin\Supernova.exe`                              |
 | **Program arguments** | `--adapter 0 --output "$ProjectFileDir$\results\supernova_gpu0.exr"` |
 | **Working directory** | `$ProjectFileDir$`                                                   |
 
