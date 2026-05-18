@@ -21,7 +21,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
 
-EXEMPT_FILES = {".gitkeep", ".gitignore"}
+EXEMPT_FILES = {".gitkeep", ".gitignore", "comparison_results.csv"}
 
 SEP = f"{C.DIM}─{C.RESET}" * 72
 SEP2 = f"{C.BLUE}{C.BOLD}═{C.RESET}" * 72
