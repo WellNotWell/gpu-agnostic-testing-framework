@@ -39,7 +39,7 @@ def main():
         return
 
     items = os.listdir(RESULTS_DIR)
-    items_to_delete = [item for item in items if item not in EXEMPT_FILES]
+    items_to_delete = [item for item in items if item not in EXEMPT_FILES and not item.startswith("bench")]
 
     if not items_to_delete:
         print(f"  [{C.GREEN}{C.BOLD} OK {C.RESET}]  Directory is already clean.\n")
