@@ -1,4 +1,9 @@
 # Development of a 3D Visualization Testing Framework Using GPU-Agnostic Image Comparison
+[![Latest release](https://img.shields.io/github/v/release/WellNotWell/gpu-agnostic-testing-framework)](https://github.com/WellNotWell/gpu-agnostic-testing-framework/releases/latest)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-blue?logo=cplusplus&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey?logo=windows)
+![CMake](https://img.shields.io/badge/build-CMake-064F8C?logo=cmake&logoColor=white)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 This project implements a testing framework for 3D rendering pipelines that evaluates visual
 correctness independently of the underlying GPU hardware.
