@@ -3,7 +3,7 @@
 This project implements a testing framework for 3D rendering pipelines that evaluates visual
 correctness independently of the underlying GPU hardware.
 The framework renders identical scenes on multiple adapters using Direct3D 12 and compares
-the outputs with [FLIP](https://github.com/NVlabs/flip) — a perceptual image difference
+the outputs with an enhanced version of [FLIP](https://github.com/NVlabs/flip) — a perceptual image difference
 metric developed by NVIDIA Research.
 
 The core research question is whether a perceptual metric can serve as a hardware-agnostic
@@ -15,7 +15,8 @@ baseline, compute-heavy BRDF evaluation, Monte Carlo path tracing, and an HDR st
 that deliberately exposes a known FLIP limitation — along with a fix via ACES tone-mapping
 pre-processing.
 
-Improvements over the original FLIP metric are implemented in `flip_tool_2`:
+Five algorithmic enhancements over the baseline NVIDIA FLIP metric are implemented in
+`flip_tool_2`:
 
 - **ACES tone-mapping pre-processing** (`--tonemap`) — converts HDR linear values into
   the SDR [0, 1] range before comparison, so that perceptually-identical HDR frames that
@@ -23,6 +24,12 @@ Improvements over the original FLIP metric are implemented in `flip_tool_2`:
 - **Weber–Fechner perceptual masking** — automatically suppresses FLIP errors in
   high-frequency and edge-heavy regions where the human visual system is less sensitive,
   using local Weber contrast derived from a Sobel gradient. No manual tuning required.
+- **Median + MAD statistical outlier detection** — a zero-configuration adaptive
+  per-pixel anomaly threshold that calibrates to each image pair's noise floor.
+- **Four configurable decision modes** (`And`, `Or`, `Similarity`, `Anomaly`) that
+  combine the global similarity score with the anomaly percentage.
+- **CIEDE2000 (ΔE₀₀) color difference** replacing HyAB, correctly modelling the
+  blue–purple hue-rotation effect that the baseline metric ignores.
 
 ---
 
@@ -43,12 +50,12 @@ Improvements over the original FLIP metric are implemented in `flip_tool_2`:
 thesis/
 ├── renderers/                  # Six Direct3D 12 scenes
 │   ├── shared/                 # D3D12AppBase, D3D12Helpers (shared by all renderers)
-│   ├── HelloTriangle/          # Rasterizer baseline          → PNG
-│   ├── GrazingSpec/            # Cook-Torrance BRDF (compute) → PNG
-│   ├── PathTracer/             # Cornell Box path tracer      → PNG
-│   ├── Supernova/              # HDR stress scene             → EXR
-│   ├── GrassField/             # High-frequency spatial noise → PNG
-│   └── ToxicShadows/           # Hardware FP-divergence probe → PNG
+│   ├── HelloTriangle/          # Rasterizer baseline                  → PNG
+│   ├── GrazingSpec/            # Grazing-angle specular / aliasing    → PNG
+│   ├── PathTracer/             # Cornell Box path tracer (8 SPP)      → PNG
+│   ├── Supernova/              # HDR luminance stress scene           → EXR
+│   ├── GrassField/             # 500k procedural sub-pixel blades     → PNG
+│   └── ToxicShadows/           # SDF raymarch w/ trigonometric drift  → PNG
 ├── flip_image/                 # Shared image I/O (PNG / EXR / HDR)
 ├── flip_tool/                  # FLIP v1 CLI  (wraps NVlabs/flip)
 ├── flip_tool_2/                # FLIP v2 CLI  (custom CPU reimplementation)
@@ -59,6 +66,7 @@ thesis/
 │   ├── bench_flip.py           # FLIP execution time benchmarking
 │   ├── render_gpu.py           # Render all scenes on a chosen GPU
 │   ├── test_all.py             # Render on every GPU + run FLIP comparisons
+│   ├── compare_pairs.py        # Pairwise FLIP v1/v2 over existing renders
 │   └── clear_results.py        # Delete all files from results/
 ├── results/                    # Output images and FLIP diff maps (git-ignored)
 └── CMakeLists.txt
@@ -195,6 +203,19 @@ python scripts/render_gpu.py --gpu 0 --scenes grazingspec supernova
 | `--height <px>`     | `1080`      | Render height                                                                    |
 | `--out-dir <path>`  | `results/`  | Output directory                                                                 |
 | `--scenes NAME ...` | all         | Filter: `hellotriangle grazingspec pathtracer supernova grassfield toxicshadows` |
+
+### Pairwise comparison: `compare_pairs.py`
+
+Auto-discovers all rendered images already present in `results/`, builds every
+ordered GPU pair, and runs both `flip_tool` and `flip_tool_2` (in all four
+decision modes) on each pair. Writes a per-pair diff image plus an aggregate
+CSV summary.
+
+```bash
+python scripts/compare_pairs.py
+python scripts/compare_pairs.py --config Release
+python scripts/compare_pairs.py --out-dir path/to/results
+```
 
 ### Clean results: `clear_results.py`
 
@@ -392,25 +413,10 @@ correct soft gray, on Intel it becomes a vivid green gradient caused by vendor-s
 HyAB reported 96.5 % similarity and called it MATCH; CIEDE2000 correctly measured the chromatic shift and
 returned 88.2 % so the AND default mode flags it as DIFFERENT, catching the hardware bug that v1 silently passed.
 
-| Metric | flip_tool v1 (HyAB) | flip_tool_2 (CIEDE2000) |
-|--------|---------------------|--------------------------|
-| Similarity | 96.5 % | 88.2 % |
-| Mean error | 0.0352 | 0.1179 |
-| Result | **MATCH** ❌ | **DIFFERENT** ✓ |
-
----
-
-## GPU Comparison results (NVIDIA RTX 3050 Ti vs Intel UHD)
-
-Results measured at 1920 × 1080
-
-| Scene          | flip_tool v1 | flip_tool_2 v2 | Delta    |
-|----------------|:------------:|:--------------:|:--------:|
-| HelloTriangle  |   100.0 %    |    100.0 %     |  +0.0 %  |
-| GrazingSpec    |    89.9 %    |     93.3 %     |  +3.4 %  |
-| PathTracer     |    77.8 %    |     81.2 %     |  +3.4 %  |
-| GrassField     |    78.1 %    |     89.6 %     | +11.5 %  |
-| Supernova      |    80.9 %    |    100.0 %     | +19.1 %  |
-| ToxicShadows   |    96.5 %    |     88.2 %     |  −8.3 %  |
+| Metric     | flip_tool v1 (HyAB) | flip_tool_2 (CIEDE2000) |
+|------------|---------------------|-------------------------|
+| Similarity | 96.5 %              | 88.2 %                  |
+| Mean error | 0.0352              | 0.1179                  |
+| Result     | **MATCH** ❌         | **DIFFERENT** ✓         |
 
 ---
