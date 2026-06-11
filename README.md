@@ -38,6 +38,20 @@ Five algorithmic enhancements over the baseline NVIDIA FLIP metric are implement
 
 ---
 
+## Download
+
+A pre-built standalone `flip_tool_2.exe` for Windows x64 is published on the
+[Releases page](https://github.com/WellNotWell/gpu-agnostic-testing-framework/releases/latest).
+No Visual Studio or Visual C++ Redistributable required — unzip and run.
+
+```
+flip_tool_2.exe --help
+```
+
+If you also need the renderer executables, build from source as described below.
+
+---
+
 ## Requirements
 
 - Windows 10/11
