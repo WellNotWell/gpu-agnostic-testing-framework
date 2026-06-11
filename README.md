@@ -1,5 +1,5 @@
 # Development of a 3D Visualization Testing Framework Using GPU-Agnostic Image Comparison
-[![Latest release](https://img.shields.io/github/v/release/WellNotWell/gpu-agnostic-testing-framework?color=8A2BE2)](https://github.com/WellNotWell/gpu-agnostic-testing-framework/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.0.0-8A2BE2)](https://github.com/WellNotWell/gpu-agnostic-testing-framework/releases/latest)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-6A1B9A?logo=cplusplus&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-4A148C?logo=windows)
 ![CMake](https://img.shields.io/badge/build-CMake-311B92?logo=cmake&logoColor=white)
